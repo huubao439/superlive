@@ -78,7 +78,8 @@ setOverlayLayers(layers: OverlayLayer[]): void      // full replace
 updateOverlayImage(id: string, uri: string): void   // fast path for score/clock
 
 events:
-  onStreamStatus { status: 'idle'|'connecting'|'live'|'reconnecting'|'failed'|'stopped', message? }
+  onStreamStatus { status: 'idle'|'connecting'|'live'|'reconnecting'|'failed'|'stopped', message?, attempt?, secondsLeft? }
+  onDeviceStatus { thermal, batteryLevel, charging }   (added in M4; stats also carry targetBitrateKbps)
   onStreamStats  { bitrateKbps, fps, droppedFrames, durationSec }
 ```
 
@@ -158,7 +159,7 @@ Show the watch URL afterwards. Don't use the deprecated default/persistent broad
   - ✅ Done when the emulator streams with scoreboard and logo to MediaMTX and to a private YouTube stream.
 - **M3 – iOS engine (built):** the HaishinKit implementation of the same API.
   - ✅ Done when the iPhone streams with overlays to MediaMTX and YouTube over Wi-Fi and 4G for 15 minutes without problems.
-- **M4 – Reliability:** reconnect, adaptive bitrate, background handling, battery and heat warnings.
+- **M4 – Reliability (built):** reconnect, adaptive bitrate, background handling, battery and heat warnings.
 - **M5 – YouTube OAuth flow** (Phase B).
 - **M6 – Facebook Login flow** (Phase C).
 - **M7 – Polish:** Vietnamese/English UI, app icon "SuperLive", onboarding, crash-safe state (a running clock survives the app being backgrounded).

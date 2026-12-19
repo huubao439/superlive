@@ -2,7 +2,7 @@
 
 Stream a phone camera live to YouTube and Facebook with broadcast overlays (scoreboard, logo, banner, posters) burned into the video. Built for amateur football matches streamed from one iPhone.
 
-**Status: M3 built (iOS engine on HaishinKit; compiles in CI, awaiting device test).** M1 overlays and screens work on web; Android is on hold.
+**Status: M4 built (reliability: auto-reconnect, adaptive bitrate, Be-right-back, heat and battery warnings).** The iOS engine (M3) compiles in CI and is awaiting a device test; overlays and screens work on web; Android is on hold.
 
 | Layer               | Version                                                                      |
 | ------------------- | ---------------------------------------------------------------------------- |
@@ -36,6 +36,16 @@ npm run web        # same as: npx expo start --web
 Chrome opens the app. The Engine card on the Home screen should show **hello from web** and `status: idle (pong from web)`.
 
 The web engine shows your webcam (or a moving test card) with the overlay layers composited on a canvas, and logs every engine call on the Go Live preview. It never streams for real: "Start stream" simulates connecting → live and emits fake stats.
+
+To try the reliability features while "live" on web, open the browser console and run:
+
+```js
+__superliveMock.setNetwork('down')      // also: 'congested', 'ok' (going offline in DevTools works too)
+__superliveMock.setThermal('serious')   // 'nominal' | 'fair' | 'serious' | 'critical'
+__superliveMock.setBattery(0.15, false)  // level 0..1, charging
+```
+
+Switching to another browser tab while live shows the "Be right back" card, like leaving the app on iOS.
 
 ## 3. Run on the Android emulator (real native module)
 
