@@ -10,6 +10,11 @@ type EngineState = {
   stats: StreamStatsEvent | null;
   /** Heat and battery, from the engine (null until the first preview). */
   device: DeviceStatusEvent | null;
+  /**
+   * Estimated upload of the current stream in bytes (sum of reported bitrates over time; the
+   * engine has no byte counter). Reset when a new stream starts.
+   */
+  sentBytes: number;
   setGreeting: (greeting: string) => void;
   setGreetingError: (message: string) => void;
   setStatus: (status: StreamStatusEvent) => void;
@@ -23,6 +28,7 @@ export const useEngineStore = create<EngineState>()((set) => ({
   status: { status: 'idle' },
   stats: null,
   device: null,
+  sentBytes: 0,
   setGreeting: (greeting) => set({ greeting, greetingError: null }),
   setGreetingError: (greetingError) => set({ greeting: null, greetingError }),
   setStatus: (status) =>
@@ -31,7 +37,16 @@ export const useEngineStore = create<EngineState>()((set) => ({
       // Stats belong to a running stream; clear them when it ends.
       stats: status.status === 'stopped' || status.status === 'failed' ? null : s.stats,
     })),
-  setStats: (stats) => set({ stats }),
+  setStats: (stats) =>
+    set((s) => {
+      if (!stats) return { stats };
+      const prev = s.stats;
+      // A duration that went backwards is a new stream.
+      const restarted = !prev || stats.durationSec < prev.durationSec;
+      const dt = restarted ? stats.durationSec : stats.durationSec - prev.durationSec;
+      const added = (Math.max(0, stats.bitrateKbps) * 1000 * Math.min(dt, 5)) / 8;
+      return { stats, sentBytes: (restarted ? 0 : s.sentBytes) + added };
+    }),
   setDevice: (device) => set({ device }),
 }));
 

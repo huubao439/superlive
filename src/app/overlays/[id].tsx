@@ -14,6 +14,7 @@ import {
   ZoomFields,
 } from '../../features/editor/OverlayPanel';
 import { useOrientationLock } from '../../features/live/useOrientationLock';
+import { AddOverlaySheet } from '../../features/overlays/AddOverlaySheet';
 import { GlassSheet } from '../../features/platforms/components';
 import { confirm } from '../../lib/confirm';
 import { estimatedSize, FRAME, layerRect } from '../../overlay/geometry';
@@ -22,7 +23,7 @@ import { useOverlayImageStore } from '../../store/overlayImageStore';
 import { useOverlay, useOverlayStore } from '../../store/overlayStore';
 import { colors, spacing } from '../../theme';
 
-type Sheet = 'edit' | 'layers' | 'zoom' | 'position' | 'size' | null;
+type Sheet = 'edit' | 'layers' | 'zoom' | 'position' | 'size' | 'add' | null;
 
 const TOP_BAR = 64;
 const TOOLBAR = 92;
@@ -33,16 +34,16 @@ const TOOLBAR = 92;
  * Changes are saved as you go; Save / Done just close the editor.
  */
 export default function OverlayEditorScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, sheet: initialSheet } = useLocalSearchParams<{ id: string; sheet?: string }>();
   const overlay = useOverlay(id);
   const overlays = useOverlayStore((s) => s.overlays);
-  const { setLayout, update, setVisible, remove, duplicate } = useOverlayStore.getState();
+  const { setLayout, update, setVisible, remove, duplicate, add } = useOverlayStore.getState();
   const images = useOverlayImageStore((s) => s.images);
   const orientation = useLiveSettingsStore((s) => s.orientation);
   useOrientationLock(orientation);
   const insets = useSafeAreaInsets();
   const [area, setArea] = useState({ w: 0, h: 0 });
-  const [sheet, setSheet] = useState<Sheet>(null);
+  const [sheet, setSheet] = useState<Sheet>(initialSheet === 'edit' ? 'edit' : null);
 
   if (!overlay) {
     return (
@@ -89,68 +90,98 @@ export default function OverlayEditorScreen() {
     }
   };
 
-  const tools: {
+  type ToolDef = {
     icon: IconName;
     label: string;
     onPress: () => void;
     testID?: string;
     on?: boolean;
-  }[] = [
+  };
+  const resizeTool: ToolDef = {
+    icon: 'resize-outline',
+    label: `Resize (${pxW} x ${pxH})`,
+    onPress: () => setSheet(overlay.kind === 'html' || overlay.kind === 'web' ? 'size' : 'zoom'),
+    testID: 'tool-resize',
+  };
+  const lockTool: ToolDef = {
+    icon: overlay.locked ? 'lock-closed-outline' : 'lock-open-outline',
+    label: `Lock: ${overlay.locked ? 'ON' : 'OFF'}`,
+    onPress: () => update(overlay.id, { locked: !overlay.locked }),
+    testID: 'ov-lock',
+    on: overlay.locked,
+  };
+  const deleteTool: ToolDef = {
+    icon: 'trash-outline',
+    label: 'Delete',
+    onPress: () => void onDelete(),
+    testID: 'ov-delete',
+  };
+  // The scoreboard's toolbar is short: its look lives on the Scoreboard Setting screen.
+  const scoreboardTools: ToolDef[] = [
     {
-      icon: overlay.kind === 'html' ? 'code-slash' : 'create-outline',
-      label:
-        overlay.kind === 'html'
-          ? 'Edit HTML'
-          : overlay.kind === 'scoreboard'
-            ? 'Teams & Style'
-            : 'Edit',
-      onPress: () => setSheet('edit'),
-      testID: 'tool-edit',
+      icon: 'settings-outline',
+      label: 'Config',
+      onPress: () => router.push({ pathname: '/scoreboard/[id]', params: { id: overlay.id } }),
+      testID: 'tool-config',
     },
-    {
-      icon: 'expand-outline',
-      label: 'Full Screen',
-      onPress: fullScreen,
-      testID: 'tool-fullscreen',
-    },
-    { icon: 'search-outline', label: 'Zoom', onPress: () => setSheet('zoom'), testID: 'tool-zoom' },
-    {
-      icon: 'grid-outline',
-      label: 'Position',
-      onPress: () => setSheet('position'),
-      testID: 'tool-position',
-    },
-    {
-      icon: 'resize-outline',
-      label: `Resize (${pxW} x ${pxH})`,
-      onPress: () => setSheet(overlay.kind === 'html' ? 'size' : 'zoom'),
-      testID: 'tool-resize',
-    },
-    {
-      icon: overlay.visible ? 'eye' : 'eye-off-outline',
-      label: `Show: ${overlay.visible ? 'ON' : 'OFF'}`,
-      onPress: () => setVisible(overlay.id, !overlay.visible),
-      testID: 'ov-visible',
-      on: overlay.visible,
-    },
-    {
-      icon: overlay.locked ? 'lock-closed-outline' : 'lock-open-outline',
-      label: `Lock: ${overlay.locked ? 'ON' : 'OFF'}`,
-      onPress: () => update(overlay.id, { locked: !overlay.locked }),
-      testID: 'ov-lock',
-      on: overlay.locked,
-    },
-    {
-      icon: 'copy-outline',
-      label: 'Duplicate',
-      onPress: () => {
-        const copy = duplicate(overlay.id);
-        if (copy) router.setParams({ id: copy });
-      },
-      testID: 'tool-duplicate',
-    },
-    { icon: 'trash-outline', label: 'Delete', onPress: () => void onDelete(), testID: 'ov-delete' },
+    resizeTool,
+    lockTool,
+    deleteTool,
   ];
+  const tools: ToolDef[] =
+    overlay.kind === 'scoreboard'
+      ? scoreboardTools
+      : [
+          {
+            icon:
+              overlay.kind === 'html'
+                ? 'code-slash'
+                : overlay.kind === 'web'
+                  ? 'globe-outline'
+                  : 'create-outline',
+            label:
+              overlay.kind === 'html' ? 'Edit HTML' : overlay.kind === 'web' ? 'Edit URL' : 'Edit',
+            onPress: () => setSheet('edit'),
+            testID: 'tool-edit',
+          },
+          {
+            icon: 'expand-outline',
+            label: 'Full Screen',
+            onPress: fullScreen,
+            testID: 'tool-fullscreen',
+          },
+          {
+            icon: 'search-outline',
+            label: 'Zoom',
+            onPress: () => setSheet('zoom'),
+            testID: 'tool-zoom',
+          },
+          {
+            icon: 'grid-outline',
+            label: 'Position',
+            onPress: () => setSheet('position'),
+            testID: 'tool-position',
+          },
+          resizeTool,
+          {
+            icon: overlay.visible ? 'eye' : 'eye-off-outline',
+            label: `Show: ${overlay.visible ? 'ON' : 'OFF'}`,
+            onPress: () => setVisible(overlay.id, !overlay.visible),
+            testID: 'ov-visible',
+            on: overlay.visible,
+          },
+          lockTool,
+          {
+            icon: 'copy-outline',
+            label: 'Duplicate',
+            onPress: () => {
+              const copy = duplicate(overlay.id);
+              if (copy) router.setParams({ id: copy });
+            },
+            testID: 'tool-duplicate',
+          },
+          deleteTool,
+        ];
 
   return (
     <View style={styles.root}>
@@ -170,6 +201,7 @@ export default function OverlayEditorScreen() {
           {overlay.name}
         </Text>
         <View style={styles.topRight}>
+          <GlassPill label="Add" icon="add" onPress={() => setSheet('add')} testID="editor-add" />
           <GlassPill
             label="Layer"
             icon="layers-outline"
@@ -231,6 +263,17 @@ export default function OverlayEditorScreen() {
           <OverlayContentFields overlay={overlay} />
         </GlassSheet>
       ) : null}
+      {sheet === 'add' ? (
+        <AddOverlaySheet
+          onClose={() => setSheet(null)}
+          onAdd={(o, opts) => {
+            // Added on top of this canvas, so several things can be laid out together.
+            add({ ...o, visible: true });
+            setSheet(opts?.openEdit ? 'edit' : null);
+            router.setParams({ id: o.id });
+          }}
+        />
+      ) : null}
       {sheet === 'layers' ? (
         <GlassSheet title="Layers" onClose={() => setSheet(null)} testID="sheet-layers">
           <LayerList selected={overlay.id} onSelect={select} />
@@ -246,7 +289,7 @@ export default function OverlayEditorScreen() {
           <PositionFields overlay={overlay} image={image} orientation={orientation} />
         </GlassSheet>
       ) : null}
-      {sheet === 'size' && overlay.kind === 'html' ? (
+      {sheet === 'size' && (overlay.kind === 'html' || overlay.kind === 'web') ? (
         <GlassSheet
           title="Resize"
           onClose={() => setSheet(null)}

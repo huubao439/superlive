@@ -1,5 +1,5 @@
 import { maskKey, validateDestination, type DestinationDraft } from '../destinations';
-import { videoConfigFor } from '../quality';
+import { migrateQualityId, qualityRequirement, videoConfigFor } from '../quality';
 
 const draft = (patch: Partial<DestinationDraft> = {}): DestinationDraft => ({
   name: 'YT',
@@ -58,7 +58,7 @@ describe('destination validation', () => {
 
 describe('quality presets', () => {
   it('builds landscape and portrait configs', () => {
-    expect(videoConfigFor('720p30', 'landscape', 'camera')).toEqual({
+    expect(videoConfigFor('720p', 30, 'landscape', 'camera')).toEqual({
       width: 1280,
       height: 720,
       fps: 30,
@@ -66,7 +66,24 @@ describe('quality presets', () => {
       orientation: 'landscape',
       source: 'camera',
     });
-    const p = videoConfigFor('1080p30', 'portrait', 'testPattern');
+    const p = videoConfigFor('1080p', 30, 'portrait', 'testPattern');
     expect([p.width, p.height, p.bitrateKbps]).toEqual([1080, 1920, 4500]);
+  });
+
+  it('raises the bitrate for 50/60 fps and 1440p', () => {
+    expect(videoConfigFor('1080p', 60, 'landscape', 'camera').bitrateKbps).toBe(6750);
+    expect(videoConfigFor('1080p', 25, 'landscape', 'camera').bitrateKbps).toBe(4500);
+    const q = videoConfigFor('1440p', 30, 'landscape', 'camera');
+    expect([q.width, q.height, q.bitrateKbps]).toEqual([2560, 1440, 9000]);
+  });
+
+  it('states the upload needed and data used per hour', () => {
+    // 2500 video + 128 audio kbps: x1.6 headroom = 4.2 Mbps; 2628 kbps for an hour = 1.18 GB.
+    expect(qualityRequirement('720p', 30)).toEqual({ uploadMbps: 4.2, gbPerHour: 1.18 });
+  });
+
+  it('migrates old saved ids', () => {
+    expect(migrateQualityId('1080p30')).toBe('1080p');
+    expect(migrateQualityId('nonsense')).toBe('720p');
   });
 });

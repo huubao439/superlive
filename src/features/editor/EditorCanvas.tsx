@@ -251,7 +251,14 @@ const LayerBox = memo(function LayerBox(props: BoxProps) {
       ) : (
         <Text style={styles.placeholder}>{overlay.name}</Text>
       )}
-      {selected ? <RainbowBorder /> : null}
+      {selected ? (
+        // Built-in graphics get the dotted teal frame; HTML / web content the colour-wheel one.
+        overlay.kind === 'html' || overlay.kind === 'web' ? (
+          <RainbowBorder />
+        ) : (
+          <View style={styles.dotted} pointerEvents="none" />
+        )
+      ) : null}
       {selected ? (
         <Pressable
           onPress={() => onToggleLock(id)}
@@ -340,6 +347,16 @@ function Grid({ cols, rows }: { cols: number; rows: number }) {
 }
 
 const styles = StyleSheet.create({
+  dotted: {
+    position: 'absolute',
+    left: -3,
+    top: -3,
+    right: -3,
+    bottom: -3,
+    borderWidth: 2,
+    borderStyle: 'dotted',
+    borderColor: colors.teal,
+  },
   canvas: { backgroundColor: '#1C1C1E', overflow: 'visible' },
   safeArea: {
     position: 'absolute',

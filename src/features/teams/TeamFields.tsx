@@ -29,7 +29,7 @@ export function TeamFields({ side, team }: { side: Side; team: Team }) {
           <Field
             label="Code"
             value={team.code}
-            maxLength={3}
+            maxLength={5}
             autoCapitalize="characters"
             onChangeText={(code) => set({ code: code.toUpperCase() })}
             testID={`team-${side}-code`}

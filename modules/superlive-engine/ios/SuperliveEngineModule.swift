@@ -56,6 +56,10 @@ public class SuperliveEngineModule: Module {
       Task { @MainActor in await StreamEngine.shared.setZoom(level) }
     }
 
+    Function("setTorch") { (on: Bool) in
+      Task { @MainActor in await StreamEngine.shared.setTorch(on) }
+    }
+
     Function("setBitrate") { (kbps: Int) in
       Task { @MainActor in await StreamEngine.shared.setBitrate(kbps) }
     }

@@ -134,6 +134,11 @@ class SuperliveEngineModule
     mockState.set({ zoom });
   }
 
+  setTorch(on: boolean): void {
+    mockState.log(`setTorch ${on}`);
+    mockState.set({ torch: on });
+  }
+
   setBitrate(kbps: number): void {
     mockState.log(`setBitrate ${kbps}`);
     this.adaptive = {

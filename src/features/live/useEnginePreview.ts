@@ -8,11 +8,12 @@ import { videoConfigFor } from '../../stream/quality';
 /** Starts (or reconfigures) the engine preview whenever the screen is focused or settings change. */
 export function useEnginePreview(): VideoConfig {
   const quality = useLiveSettingsStore((s) => s.quality);
+  const fps = useLiveSettingsStore((s) => s.fps);
   const orientation = useLiveSettingsStore((s) => s.orientation);
   const source = useLiveSettingsStore((s) => s.source);
   const config = useMemo(
-    () => videoConfigFor(quality, orientation, source),
-    [quality, orientation, source],
+    () => videoConfigFor(quality, fps, orientation, source),
+    [quality, fps, orientation, source],
   );
 
   useFocusEffect(

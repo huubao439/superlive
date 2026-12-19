@@ -25,7 +25,9 @@ import {
   type Overlay,
   type ScoreboardOverlay,
   type TickerOverlay,
+  type WebOverlay,
 } from '../../overlay/types';
+import { normalizeUrl } from '../../overlay/defaults';
 import { useMatchStore } from '../../store/matchStore';
 import { useOverlayImageStore } from '../../store/overlayImageStore';
 import { useOverlayStore } from '../../store/overlayStore';
@@ -49,6 +51,7 @@ export function OverlayContentFields({ overlay }: { overlay: Overlay }) {
       />
       {overlay.kind === 'scoreboard' && <ScoreboardFields overlay={overlay} />}
       {overlay.kind === 'html' && <HtmlFields overlay={overlay} error={renderError} />}
+      {overlay.kind === 'web' && <WebFields overlay={overlay} error={renderError} />}
       {overlay.kind === 'image' && <ImageFields overlay={overlay} />}
       {overlay.kind === 'banner' && <BannerFields overlay={overlay} />}
       {overlay.kind === 'ticker' && <TickerFields overlay={overlay} />}
@@ -65,8 +68,9 @@ function ScoreboardFields({ overlay }: { overlay: ScoreboardOverlay }) {
     <>
       <Segmented
         options={[
-          { value: 'compact', label: 'Compact' },
-          { value: 'centered', label: 'Centred bar' },
+          { value: 'classic', label: 'Classic' },
+          { value: 'compact', label: 'Bar' },
+          { value: 'centered', label: 'Wide' },
         ]}
         value={overlay.style}
         onChange={(style) => update(overlay.id, { style })}
@@ -145,6 +149,64 @@ function HtmlFields({ overlay, error }: { overlay: HtmlOverlay; error?: string }
           />
         ))}
       </View>
+    </>
+  );
+}
+
+/** Embed URL: the address, how often it is re-captured and whether its background shows. */
+function WebFields({ overlay, error }: { overlay: WebOverlay; error?: string }) {
+  const update = useOverlayStore((s) => s.update);
+  const [url, setUrl] = useState(overlay.url);
+  const commit = () => {
+    const next = normalizeUrl(url);
+    if (next !== overlay.url) update(overlay.id, { url: next });
+    setUrl(next);
+  };
+  return (
+    <>
+      <Field
+        label="Page address (URL)"
+        value={url}
+        onChangeText={setUrl}
+        onBlur={commit}
+        onSubmitEditing={commit}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        placeholder="https://example.com/widget"
+        testID="web-url"
+      />
+      <Text style={styles.label}>Refresh every</Text>
+      <Segmented
+        options={[
+          { value: '5', label: '5 s' },
+          { value: '10', label: '10 s' },
+          { value: '30', label: '30 s' },
+          { value: '60', label: '1 min' },
+        ]}
+        value={String(overlay.refreshSec)}
+        onChange={(v) => update(overlay.id, { refreshSec: Number(v) })}
+        testIDPrefix="web-refresh"
+      />
+      <Segmented
+        options={[
+          { value: 'clear', label: 'See-through' },
+          { value: 'white', label: 'White page' },
+        ]}
+        value={overlay.transparent ? 'clear' : 'white'}
+        onChange={(v) => update(overlay.id, { transparent: v === 'clear' })}
+        testIDPrefix="web-bg"
+      />
+      <HtmlSizeFields overlay={overlay} />
+      <Text style={kitStyles.muted}>
+        The page runs with its scripts in a hidden browser and is captured into the stream. Pages
+        with a transparent background show only their content.
+      </Text>
+      {error ? (
+        <Text style={styles.error} testID="web-error">
+          {error}
+        </Text>
+      ) : null}
     </>
   );
 }
@@ -330,7 +392,7 @@ export function PositionFields({
 }
 
 /** The "Resize" sheet for HTML overlays: the box size in 1080p frame pixels. */
-export function HtmlSizeFields({ overlay }: { overlay: HtmlOverlay }) {
+export function HtmlSizeFields({ overlay }: { overlay: HtmlOverlay | WebOverlay }) {
   const update = useOverlayStore((s) => s.update);
   const field = (key: 'width' | 'height', label: string) => (
     <View style={{ flex: 1 }}>
@@ -349,7 +411,7 @@ export function HtmlSizeFields({ overlay }: { overlay: HtmlOverlay }) {
   return (
     <>
       <Text style={kitStyles.muted}>
-        Size of the HTML page in frame pixels (the frame is 1920 × 1080). Zoom scales it on top.
+        Size of the page in frame pixels (the frame is 1920 × 1080). Zoom scales it on top.
       </Text>
       <View style={styles.row}>
         {field('width', 'Width')}

@@ -19,6 +19,7 @@ declare class SuperliveEngineModule
   switchCamera: SuperliveEngineApi['switchCamera'];
   setMicMuted: SuperliveEngineApi['setMicMuted'];
   setZoom: SuperliveEngineApi['setZoom'];
+  setTorch: SuperliveEngineApi['setTorch'];
   setBitrate: SuperliveEngineApi['setBitrate'];
   setOverlayLayers: SuperliveEngineApi['setOverlayLayers'];
   updateOverlayImage: SuperliveEngineApi['updateOverlayImage'];

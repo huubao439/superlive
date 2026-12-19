@@ -25,8 +25,10 @@ export const MAX_SCALE = 4;
 export function estimatedSize(o: Overlay): Size {
   switch (o.kind) {
     case 'scoreboard':
+      if (o.style === 'classic') return { w: 540, h: 97 };
       return o.style === 'centered' ? { w: 1000, h: 150 } : { w: 640, h: 108 };
     case 'html':
+    case 'web':
       return { w: o.width, h: o.height };
     case 'image':
       return { w: o.w, h: o.h };

@@ -21,6 +21,7 @@ export type MockEngineState = {
   streamStartedAt: number | null;
   muted: boolean;
   zoom: number;
+  torch: boolean;
   facing: 'back' | 'front';
   /** Preset (maximum) bitrate set by startPreview/setBitrate. */
   bitrateKbps: number;
@@ -47,6 +48,7 @@ let state: MockEngineState = {
   streamStartedAt: null,
   muted: false,
   zoom: 1,
+  torch: false,
   facing: 'back',
   bitrateKbps: 0,
   targetKbps: 0,

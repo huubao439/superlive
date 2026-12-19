@@ -17,6 +17,7 @@ const API_METHODS = [
   'switchCamera',
   'setMicMuted',
   'setZoom',
+  'setTorch',
   'setBitrate',
   'setOverlayLayers',
   'updateOverlayImage',

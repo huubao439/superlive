@@ -45,6 +45,7 @@ final class StreamEngine {
   private var config: VideoConfigRecord?
   private var isRunning = false
   private var cameraPosition: AVCaptureDevice.Position = .back
+  private var torchOn = false
   private var videoSettings = VideoCodecSettings()
   /// The quality preset's bitrate; adaptive bitrate stays at or below it.
   private var maxKbps = 2500
@@ -117,11 +118,15 @@ final class StreamEngine {
     }
 
     try await mixer.setFrameRate(Float64(newConfig.fps))
-    await mixer.setSessionPreset(min(newConfig.width, newConfig.height) >= 1080 ? .hd1920x1080 : .hd1280x720)
+    // Capture at least the output size: 1440p comes from the 4K preset, scaled down by the mixer.
+    let shortSide = min(newConfig.width, newConfig.height)
+    await mixer.setSessionPreset(
+      shortSide > 1080 ? .hd4K3840x2160 : shortSide >= 1080 ? .hd1920x1080 : .hd1280x720)
     await mixer.setVideoOrientation(newConfig.orientation == "portrait" ? .portrait : .landscapeRight)
 
     let useCamera = newConfig.source == "camera"
-    if !isRunning || previous?.source != newConfig.source {
+    // Re-attach the camera when the frame rate changes so the device runs at the new rate.
+    if !isRunning || previous?.source != newConfig.source || previous?.fps != newConfig.fps {
       if useCamera {
         try await attachCamera()
       } else {
@@ -214,6 +219,18 @@ final class StreamEngine {
       guard let device = unit.device else { return }
       try device.lockForConfiguration()
       device.videoZoomFactor = max(1, min(CGFloat(level), device.activeFormat.videoMaxZoomFactor))
+      device.unlockForConfiguration()
+    }
+  }
+
+  /// Continuous flash light on the current camera (front cameras have none: ignored).
+  func setTorch(_ on: Bool) async {
+    torchOn = on
+    try? await mixer.configuration(video: 0) { unit in
+      guard let device = unit.device, device.hasTorch, device.isTorchModeSupported(on ? .on : .off)
+      else { return }
+      try device.lockForConfiguration()
+      device.torchMode = on ? .on : .off
       device.unlockForConfiguration()
     }
   }
@@ -507,8 +524,21 @@ final class StreamEngine {
   private func attachCamera() async throws {
     let position = cameraPosition
     let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+    let fps = Float64(config?.fps ?? 30)
+    let torch = torchOn
     try await mixer.attachVideo(device, track: 0) { unit in
       unit.isVideoMirrored = position == .front
+      // A new device starts with the light off; keep the user's flash choice.
+      // Setting torchMode without holding the lock raises an exception, so only on success.
+      if torch, let d = unit.device, d.hasTorch, d.isTorchModeSupported(.on),
+        (try? d.lockForConfiguration()) != nil
+      {
+        d.torchMode = .on
+        d.unlockForConfiguration()
+      }
+      // Offscreen mode only paces the output; the camera itself must run at the chosen rate too.
+      // Unsupported rates (e.g. 60 fps on an old camera format) keep the device default.
+      try? unit.setFrameRate(fps)
     }
     // Re-apply orientation to the newly attached device.
     if let config {

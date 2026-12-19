@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -11,14 +12,13 @@ import {
   type IconName,
 } from '../components/kit';
 import { formatLong, PlatformIcon, PLATFORM_COLORS } from '../features/platforms/components';
+import { VideoSettingsSheets, type VideoSheet } from '../features/setup/VideoSettingsSheets';
 import { useLiveSettingsStore } from '../store/liveSettingsStore';
 import { describeTarget, useLiveTargetStore, type LiveTarget } from '../store/liveTargetStore';
 import { useMatchStore } from '../store/matchStore';
 import { useOverlayStore } from '../store/overlayStore';
-import { QUALITY_IDS, QUALITY_PRESETS } from '../stream/quality';
+import { bitrateFor, QUALITY_PRESETS } from '../stream/quality';
 import { colors, radius, spacing } from '../theme';
-
-const QUALITY_BADGE: Record<string, string> = { '480p30': 'SD', '720p30': 'HD', '1080p30': 'FHD' };
 
 /** Watch link to share before going live, when the platform gives one up front. */
 function watchLink(t: LiveTarget): string | null {
@@ -34,8 +34,8 @@ function startTime(t: LiveTarget): number | null {
 /** Stream setup: what goes out (camera or test pattern) and the stream's tools; then Next. */
 export default function SetupScreen() {
   const target = useLiveTargetStore((s) => s.target);
-  const { quality, orientation, source, setQuality, setOrientation, setSource } =
-    useLiveSettingsStore();
+  const { quality, fps, orientation, source, setOrientation, setSource } = useLiveSettingsStore();
+  const [sheet, setSheet] = useState<VideoSheet>(null);
   const overlays = useOverlayStore((s) => s.overlays);
   const setup = useMatchStore((s) => s.setup);
 
@@ -52,8 +52,6 @@ export default function SetupScreen() {
   const when = startTime(target);
   const preset = QUALITY_PRESETS[quality];
   const shown = overlays.filter((o) => o.visible).length;
-  const nextQuality = () =>
-    setQuality(QUALITY_IDS[(QUALITY_IDS.indexOf(quality) + 1) % QUALITY_IDS.length]!);
 
   return (
     <View style={styles.root}>
@@ -138,16 +136,17 @@ export default function SetupScreen() {
             />
             <Tool
               label="Video Quality"
-              sub={preset.label}
-              onPress={nextQuality}
+              sub={quality}
+              onPress={() => setSheet('quality')}
               testID="setup-quality"
-              glyph={<BoxText text={QUALITY_BADGE[quality] ?? preset.label} />}
+              glyph={<BoxText text={preset.badge} />}
             />
             <Tool
               label="FPS"
-              sub={`${preset.bitrateKbps / 1000} Mbps`}
-              testID="setup-config"
-              glyph={<BoxText text={String(preset.fps)} />}
+              sub={`${(bitrateFor(quality, fps) / 1000).toFixed(1)} Mbps`}
+              onPress={() => setSheet('fps')}
+              testID="setup-fps"
+              glyph={<BoxText text={String(fps)} />}
             />
             <Tool
               label="Overlay"
@@ -184,6 +183,7 @@ export default function SetupScreen() {
           </View>
         </View>
       </Page>
+      <VideoSettingsSheets open={sheet} onOpen={setSheet} />
     </View>
   );
 }

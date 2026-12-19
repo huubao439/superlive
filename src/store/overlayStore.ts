@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware';
 
 import { newId } from '../lib/id';
 import { persistStorage } from '../lib/storage';
-import { createDefaultLibrary } from '../overlay/defaults';
+import { createDefaultLibrary, DEFAULT_SCOREBOARD_COLORS } from '../overlay/defaults';
 import type { LayerLayout, Overlay, OverlayPatch } from '../overlay/types';
 
 type OverlayState = {
@@ -79,12 +79,29 @@ export const useOverlayStore = create<OverlayState>()(
     },
     {
       name: 'superlive.overlays',
-      version: 1,
+      version: 2,
       storage: persistStorage,
       partialize: (s) => ({ overlays: s.overlays }),
+      migrate: (persisted, version) => migrateOverlays(persisted, version),
     },
   ),
 );
 
 export const useOverlay = (id: string | undefined) =>
   useOverlayStore((s) => s.overlays.find((o) => o.id === id));
+
+/** v1 scoreboards had no colours or brand logo: they become the classic design. */
+export function migrateOverlays(persisted: unknown, version: number): { overlays: Overlay[] } {
+  const overlays = ((persisted as { overlays?: Overlay[] } | null)?.overlays ?? []).map((o) => {
+    if (version >= 2 || o.kind !== 'scoreboard') return o;
+    const old = o as Partial<Overlay> & { kind: 'scoreboard' };
+    return {
+      ...o,
+      style: 'classic',
+      colors: { ...DEFAULT_SCOREBOARD_COLORS },
+      brandLogoUri: null,
+      ...('colors' in old && old.colors ? { colors: old.colors } : {}),
+    } as Overlay;
+  });
+  return { overlays: overlays.length ? overlays : createDefaultLibrary() };
+}

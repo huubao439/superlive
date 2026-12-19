@@ -14,7 +14,7 @@
 export type VideoConfig = {
   width: number;
   height: number;
-  fps: 30 | 60;
+  fps: 24 | 25 | 30 | 50 | 60;
   bitrateKbps: number;
   orientation: 'landscape' | 'portrait';
   source: 'camera' | 'testPattern';
@@ -85,6 +85,8 @@ export interface SuperliveEngineApi {
   switchCamera(): Promise<void>;
   setMicMuted(muted: boolean): void;
   setZoom(level: number): void;
+  /** Camera flash as a continuous light (back camera only; ignored when unsupported). */
+  setTorch(on: boolean): void;
   /** Sets the preset bitrate; adaptive bitrate may go below it but never above. */
   setBitrate(kbps: number): void;
   /** Full replace of all overlay layers. */

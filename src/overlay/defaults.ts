@@ -7,15 +7,29 @@ import type {
   MatchSetup,
   Overlay,
   OverlayKind,
+  ScoreboardColors,
   ScoreboardOverlay,
   TickerOverlay,
+  WebOverlay,
 } from './types';
 
 export const DEFAULT_SETUP: MatchSetup = {
   tournament: 'OTSV League',
   halfLengthMin: 45,
-  home: { name: 'OTSV FC', code: 'OTS', color: '#E5243B', logoUri: null },
-  away: { name: 'Dưỡng Sinh', code: 'DSC', color: '#1E6BD6', logoUri: null },
+  home: { name: 'OTSV FC', code: 'OTSV', color: '#E4007C', logoUri: null },
+  away: { name: 'Dưỡng Sinh', code: 'DEC', color: '#FFD60A', logoUri: null },
+};
+
+/** The classic scoreboard's out-of-the-box colours: white and yellow team boxes, navy score box. */
+export const DEFAULT_SCOREBOARD_COLORS: ScoreboardColors = {
+  homeBg: '#FFFFFF',
+  homeText: '#E4007C',
+  awayBg: '#FFD60A',
+  awayText: '#000000',
+  scoreText: '#FFFFFF',
+  scoreBg: '#0B1A3A',
+  clockText: '#000000',
+  clockBg: '#FFD60A',
 };
 
 const base = (name: string) => ({
@@ -30,7 +44,9 @@ export function createScoreboard(name = 'Scoreboard'): ScoreboardOverlay {
   return {
     ...base(name),
     kind: 'scoreboard',
-    style: 'compact',
+    style: 'classic',
+    colors: { ...DEFAULT_SCOREBOARD_COLORS },
+    brandLogoUri: null,
     layout: { x: 0.05, y: 0.05, scale: 1 },
   };
 }
@@ -92,7 +108,33 @@ export function createTicker(name = 'Ticker'): TickerOverlay {
   };
 }
 
-export function createOverlay(kind: Exclude<OverlayKind, 'image' | 'html'>): Overlay {
+/** A web page overlay; the URL is normalised to https when no scheme is given. */
+export function createWeb(url: string, name?: string): WebOverlay {
+  const full = normalizeUrl(url);
+  let host = full;
+  try {
+    host = new URL(full).hostname;
+  } catch {
+    // keep the raw text as the name
+  }
+  return {
+    ...base(name ?? host),
+    kind: 'web',
+    url: full,
+    width: 1280,
+    height: 720,
+    refreshSec: 10,
+    transparent: true,
+    layout: { x: 0.6, y: 0.05, scale: 0.5 },
+  };
+}
+
+export function normalizeUrl(raw: string): string {
+  const t = raw.trim();
+  return /^https?:\/\//i.test(t) ? t : `https://${t}`;
+}
+
+export function createOverlay(kind: Exclude<OverlayKind, 'image' | 'html' | 'web'>): Overlay {
   switch (kind) {
     case 'scoreboard':
       return createScoreboard();

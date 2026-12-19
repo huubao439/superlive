@@ -7,9 +7,10 @@ import { useMatchStore } from '../store/matchStore';
 import { useOverlayStore } from '../store/overlayStore';
 import { HtmlRendererHost } from './html/HtmlRendererHost';
 import { fillTemplate, matchVars, overlayDocument, type MatchVars } from './html/variables';
-import type { MatchSetup, Overlay } from './types';
+import type { MatchSetup, Overlay, ScoreboardColors, ScoreboardStyle } from './types';
 import { useHtmlCapture } from './useHtmlCapture';
 import { useLayerCapture } from './useLayerCapture';
+import { WebPageCapture } from './web/WebPageCapture';
 import { ScoreboardView } from './views/ScoreboardView';
 import { BannerView, ImageView, TickerView } from './views/SimpleLayerViews';
 
@@ -69,6 +70,16 @@ export function OverlayCaptureHost() {
               height={o.height}
               vars={live.vars}
             />
+          ) : o.kind === 'web' ? (
+            <WebPageCapture
+              key={o.id}
+              id={o.id}
+              url={o.url}
+              width={o.width}
+              height={o.height}
+              refreshSec={o.refreshSec}
+              transparent={o.transparent}
+            />
           ) : (
             <ViewOverlay key={o.id} overlay={o} live={live} />
           ),
@@ -100,12 +111,20 @@ function ViewOverlay({
   overlay,
   live,
 }: {
-  overlay: Exclude<Overlay, { kind: 'html' }>;
+  overlay: Exclude<Overlay, { kind: 'html' | 'web' }>;
   live: Live;
 }) {
   switch (overlay.kind) {
     case 'scoreboard':
-      return <ScoreboardSlot id={overlay.id} style={overlay.style} live={live} />;
+      return (
+        <ScoreboardSlot
+          id={overlay.id}
+          style={overlay.style}
+          colors={overlay.colors}
+          brandLogoUri={overlay.brandLogoUri}
+          live={live}
+        />
+      );
     case 'image':
       return (
         <ImageSlot
@@ -141,13 +160,20 @@ function ViewOverlay({
 function ScoreboardSlot({
   id,
   style,
+  colors,
+  brandLogoUri,
   live,
 }: {
   id: string;
-  style: 'compact' | 'centered';
+  style: ScoreboardStyle;
+  colors: ScoreboardColors;
+  brandLogoUri: string | null;
   live: Live;
 }) {
-  const config = useMemo(() => ({ ...live.setup, style }), [live.setup, style]);
+  const config = useMemo(
+    () => ({ ...live.setup, style, colors, brandLogoUri }),
+    [live.setup, style, colors, brandLogoUri],
+  );
   const content = useMemo(
     () => ({
       config,

@@ -18,8 +18,139 @@ export type ScoreboardProps = {
  * captured PNG keeps the same size every clock tick (lets the engine use its fast image-swap path).
  */
 export function ScoreboardView(props: ScoreboardProps) {
-  return props.config.style === 'centered' ? <Centered {...props} /> : <Compact {...props} />;
+  switch (props.config.style) {
+    case 'centered':
+      return <Centered {...props} />;
+    case 'compact':
+      return <Compact {...props} />;
+    default:
+      return <Classic {...props} />;
+  }
 }
+
+/** Natural size of the classic scoreboard in 1080p frame pixels. */
+export const CLASSIC_W = 540;
+export const CLASSIC_H = 97;
+const CLASSIC_ROW = 64;
+
+function Classic({
+  config,
+  homeScore,
+  awayScore,
+  period,
+  clock,
+  addedMin,
+  onImageLoad,
+}: ScoreboardProps) {
+  const c = config.colors;
+  const inPlay = period === '1H' || period === '2H';
+  const extra = clock.extra ?? (inPlay && addedMin > 0 ? `+${addedMin}` : null);
+  return (
+    <View style={{ width: CLASSIC_W, height: CLASSIC_H }}>
+      <View style={cl.row}>
+        <ClassicTeam team={config.home} bg={c.homeBg} text={c.homeText} onImageLoad={onImageLoad} />
+        <View style={[cl.score, { backgroundColor: c.scoreBg }]}>
+          <Text style={[cl.scoreText, { color: c.scoreText }]}>{homeScore}</Text>
+          {config.brandLogoUri ? (
+            <Image
+              source={{ uri: config.brandLogoUri }}
+              style={cl.brand}
+              resizeMode="contain"
+              onLoad={onImageLoad}
+            />
+          ) : (
+            <Text style={[cl.dash, { color: c.scoreText }]}>-</Text>
+          )}
+          <Text style={[cl.scoreText, { color: c.scoreText }]}>{awayScore}</Text>
+        </View>
+        <ClassicTeam
+          team={config.away}
+          bg={c.awayBg}
+          text={c.awayText}
+          onImageLoad={onImageLoad}
+          reverse
+        />
+      </View>
+      <View style={[cl.clock, { backgroundColor: c.clockBg }]}>
+        <Text style={[cl.clockText, { color: c.clockText }]}>{clock.main}</Text>
+        {extra ? <Text style={[cl.clockExtra, { color: c.clockText }]}>{extra}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+function ClassicTeam({
+  team,
+  bg,
+  text,
+  reverse,
+  onImageLoad,
+}: {
+  team: Team;
+  bg: string;
+  text: string;
+  reverse?: boolean;
+  onImageLoad?: () => void;
+}) {
+  return (
+    <View style={[cl.team, { backgroundColor: bg }, reverse && { flexDirection: 'row-reverse' }]}>
+      {team.logoUri ? (
+        <Image
+          source={{ uri: team.logoUri }}
+          style={cl.teamLogo}
+          resizeMode="contain"
+          onLoad={onImageLoad}
+        />
+      ) : null}
+      <Text style={[cl.teamText, { color: text }]} numberOfLines={1}>
+        {team.code.toUpperCase()}
+      </Text>
+    </View>
+  );
+}
+
+const cl = StyleSheet.create({
+  row: { flexDirection: 'row', height: CLASSIC_ROW },
+  team: {
+    width: 175,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+  },
+  teamLogo: { width: 40, height: 40 },
+  teamText: { fontSize: 34, fontWeight: '900', letterSpacing: 0.5, flexShrink: 1 },
+  score: {
+    width: 190,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+  },
+  scoreText: {
+    fontSize: 40,
+    fontWeight: '900',
+    minWidth: 46,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  brand: { width: 50, height: 50 },
+  dash: { fontSize: 34, fontWeight: '800' },
+  clock: {
+    alignSelf: 'center',
+    width: 150,
+    height: CLASSIC_H - CLASSIC_ROW,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderBottomLeftRadius: 8,
+    borderBottomRightRadius: 8,
+  },
+  clockText: { fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  clockExtra: { fontSize: 18, fontWeight: '800' },
+});
 
 const COMPACT_W = 640;
 const CENTERED_W = 1000;

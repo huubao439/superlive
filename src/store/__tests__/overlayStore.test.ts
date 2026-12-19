@@ -1,5 +1,12 @@
-import { createBanner, createDefaultLibrary, createHtml } from '../../overlay/defaults';
-import { useOverlayStore } from '../overlayStore';
+import {
+  createBanner,
+  createDefaultLibrary,
+  createHtml,
+  createWeb,
+  DEFAULT_SCOREBOARD_COLORS,
+  normalizeUrl,
+} from '../../overlay/defaults';
+import { migrateOverlays, useOverlayStore } from '../overlayStore';
 
 const names = () => useOverlayStore.getState().overlays.map((o) => o.name);
 
@@ -54,5 +61,33 @@ describe('overlay library', () => {
     expect(updated.layout.scale).toBe(2);
     s.remove(copyId);
     expect(useOverlayStore.getState().overlays.find((o) => o.id === copyId)).toBeUndefined();
+  });
+});
+
+describe('overlay upgrades and new kinds', () => {
+  it('turns v1 scoreboards into the classic design and keeps other overlays', () => {
+    const banner = createBanner();
+    const oldBoard = { ...createDefaultLibrary().find((o) => o.kind === 'scoreboard')! };
+    const v1 = { ...oldBoard, style: 'compact' } as Record<string, unknown>;
+    delete v1.colors;
+    delete v1.brandLogoUri;
+    const { overlays } = migrateOverlays({ overlays: [banner, v1] }, 1);
+    expect(overlays[0]).toEqual(banner);
+    expect(overlays[1]).toMatchObject({
+      kind: 'scoreboard',
+      style: 'classic',
+      colors: DEFAULT_SCOREBOARD_COLORS,
+      brandLogoUri: null,
+    });
+  });
+
+  it('creates web-page overlays with an https address', () => {
+    const web = createWeb('example.com/table');
+    expect(web).toMatchObject({
+      kind: 'web',
+      url: 'https://example.com/table',
+      name: 'example.com',
+    });
+    expect(normalizeUrl(' http://a.b ')).toBe('http://a.b');
   });
 });

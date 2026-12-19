@@ -32,7 +32,7 @@ describe('HTML overlay placeholders', () => {
   });
 
   it('leaves unknown placeholders alone', () => {
-    expect(fillTemplate('{{nope}} {{homeCode}}', vars)).toBe('{{nope}} OTS');
+    expect(fillTemplate('{{nope}} {{homeCode}}', vars)).toBe('{{nope}} OTSV');
   });
 
   it('lists the placeholders a template uses', () => {

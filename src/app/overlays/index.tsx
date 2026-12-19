@@ -5,18 +5,16 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glass } from '../../components/Glass';
-import { safePickImage } from '../../components/ImageRow';
 import { Fab, kitStyles } from '../../components/kit';
 import { useOrientationLock } from '../../features/live/useOrientationLock';
-import { formatShort, GlassSheet } from '../../features/platforms/components';
-import { createHtml, createImage, createOverlay } from '../../overlay/defaults';
+import { AddOverlaySheet } from '../../features/overlays/AddOverlaySheet';
+import { formatShort } from '../../features/platforms/components';
 import { estimatedSize, layerRect, type Orientation } from '../../overlay/geometry';
-import { HTML_TEMPLATES } from '../../overlay/html/templates';
 import type { Overlay } from '../../overlay/types';
 import { useLiveSettingsStore } from '../../store/liveSettingsStore';
 import { useOverlayImageStore } from '../../store/overlayImageStore';
 import { useOverlayStore } from '../../store/overlayStore';
-import { colors, radius, spacing } from '../../theme';
+import { colors, spacing } from '../../theme';
 
 /** The overlay library: a row of cards (top layer first) with Show / Hide, Import and "+". */
 export default function OverlaysScreen() {
@@ -29,15 +27,13 @@ export default function OverlaysScreen() {
   // Top-most first, numbered like layers.
   const list = [...overlays].reverse();
 
-  const addAndEdit = (o: Overlay) => {
+  const addAndEdit = (o: Overlay, openEdit?: boolean) => {
     add(o);
     setAdding(false);
-    router.push({ pathname: '/overlays/[id]', params: { id: o.id } });
-  };
-
-  const importImage = async () => {
-    const img = await safePickImage({ maxSize: 1920, format: 'png' });
-    if (img) addAndEdit(createImage(img, 'Image'));
+    router.push({
+      pathname: '/overlays/[id]',
+      params: openEdit ? { id: o.id, sheet: 'edit' } : { id: o.id },
+    });
   };
 
   const side = { paddingLeft: insets.left + spacing.xl, paddingRight: insets.right + spacing.xl };
@@ -50,7 +46,7 @@ export default function OverlaysScreen() {
         </Text>
         <View style={styles.headerRight}>
           <Pressable
-            onPress={() => void importImage()}
+            onPress={() => setAdding(true)}
             hitSlop={10}
             accessibilityRole="button"
             testID="overlays-import"
@@ -94,52 +90,10 @@ export default function OverlaysScreen() {
       <Fab round onPress={() => setAdding(true)} testID="overlays-add" />
 
       {adding ? (
-        <GlassSheet title="Add overlay" onClose={() => setAdding(false)} maxHeight="85%">
-          <Text style={styles.group}>HTML · your own design with live score and clock</Text>
-          <View style={styles.choices}>
-            {HTML_TEMPLATES.map((t) => (
-              <Choice
-                key={t.id}
-                icon="code-slash"
-                title={t.name}
-                hint={t.description}
-                onPress={() => addAndEdit(createHtml(t))}
-                testID={`add-html-${t.id}`}
-              />
-            ))}
-          </View>
-          <Text style={styles.group}>Built in</Text>
-          <View style={styles.choices}>
-            <Choice
-              icon="football-outline"
-              title="Scoreboard"
-              hint="Teams, score and clock"
-              onPress={() => addAndEdit(createOverlay('scoreboard'))}
-              testID="add-scoreboard"
-            />
-            <Choice
-              icon="image-outline"
-              title="Image"
-              hint="Logo, lineup, poster"
-              onPress={() => void importImage()}
-              testID="add-image"
-            />
-            <Choice
-              icon="reorder-two-outline"
-              title="Banner"
-              hint="Title and subtitle"
-              onPress={() => addAndEdit(createOverlay('banner'))}
-              testID="add-banner"
-            />
-            <Choice
-              icon="text-outline"
-              title="Ticker"
-              hint="Scrolling text"
-              onPress={() => addAndEdit(createOverlay('ticker'))}
-              testID="add-ticker"
-            />
-          </View>
-        </GlassSheet>
+        <AddOverlaySheet
+          onClose={() => setAdding(false)}
+          onAdd={(o, opts) => addAndEdit(o, opts?.openEdit)}
+        />
       ) : null}
     </View>
   );
@@ -212,39 +166,6 @@ function OverlayCard({
   );
 }
 
-function Choice({
-  icon,
-  title,
-  hint,
-  onPress,
-  testID,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  title: string;
-  hint: string;
-  onPress: () => void;
-  testID?: string;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.choice,
-        pressed && { backgroundColor: 'rgba(255,255,255,0.14)' },
-      ]}
-      testID={testID}
-    >
-      <Ionicons name={icon} size={26} color="#fff" />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.choiceTitle}>{title}</Text>
-        <Text style={styles.choiceHint} numberOfLines={2}>
-          {hint}
-        </Text>
-      </View>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
@@ -300,19 +221,4 @@ const styles = StyleSheet.create({
   },
   cardDate: { color: colors.text, fontSize: 16, marginTop: spacing.xs },
   cardNum: { color: colors.text, fontSize: 18, fontWeight: '800' },
-  group: { color: 'rgba(255,255,255,0.7)', fontSize: 14, fontWeight: '700' },
-  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  choice: {
-    flexGrow: 1,
-    flexBasis: 220,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    borderRadius: radius.md,
-    padding: spacing.md,
-    minHeight: 64,
-  },
-  choiceTitle: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  choiceHint: { color: 'rgba(255,255,255,0.65)', fontSize: 13, marginTop: 2 },
 });

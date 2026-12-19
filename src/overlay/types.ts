@@ -5,7 +5,7 @@
 
 export type Team = {
   name: string;
-  /** 3-letter code shown on the scoreboard, e.g. "OTS". */
+  /** Short name (up to 5 letters) shown on the scoreboard, e.g. "OTSV". */
   code: string;
   color: string;
   logoUri: string | null;
@@ -20,7 +20,24 @@ export type MatchSetup = {
   away: Team;
 };
 
-export type ScoreboardStyle = 'compact' | 'centered';
+/** classic: two team boxes around a score box with the brand logo, clock tab below (default). */
+export type ScoreboardStyle = 'classic' | 'compact' | 'centered';
+
+/** Colours of the classic scoreboard ("Scoreboard Setting" screen). */
+export type ScoreboardColors = {
+  homeBg: string;
+  homeText: string;
+  awayBg: string;
+  awayText: string;
+  /** Score digits ("Score Title Color"). */
+  scoreText: string;
+  /** Score box ("Set Background Color"). */
+  scoreBg: string;
+  /** Clock tab text ("Game Title Color"). */
+  clockText: string;
+  /** Clock tab ("Game Background Color"). */
+  clockBg: string;
+};
 
 /**
  * Where an overlay sits in the output frame. x/y are the top-left corner as fractions (0..1);
@@ -34,11 +51,12 @@ export type LayerLayout = {
   widthFrac?: number;
 };
 
-export type OverlayKind = 'scoreboard' | 'html' | 'image' | 'banner' | 'ticker';
+export type OverlayKind = 'scoreboard' | 'html' | 'web' | 'image' | 'banner' | 'ticker';
 
 export const KIND_LABELS: Record<OverlayKind, string> = {
   scoreboard: 'Scoreboard',
   html: 'HTML',
+  web: 'Web page',
   image: 'Image',
   banner: 'Banner',
   ticker: 'Ticker',
@@ -55,7 +73,13 @@ type OverlayBase = {
   updatedAt: number;
 };
 
-export type ScoreboardOverlay = OverlayBase & { kind: 'scoreboard'; style: ScoreboardStyle };
+export type ScoreboardOverlay = OverlayBase & {
+  kind: 'scoreboard';
+  style: ScoreboardStyle;
+  colors: ScoreboardColors;
+  /** "Media brand logo" between the two scores; null shows a dash. */
+  brandLogoUri: string | null;
+};
 
 /**
  * Your own HTML + CSS, rendered at width×height px (1080p frame pixels) on a transparent
@@ -66,6 +90,20 @@ export type HtmlOverlay = OverlayBase & {
   html: string;
   width: number;
   height: number;
+};
+
+/**
+ * A live web page (embed URL), e.g. a league table or sponsor widget. The page is loaded with its
+ * scripts in a hidden browser at width×height px and re-captured every refreshSec seconds.
+ */
+export type WebOverlay = OverlayBase & {
+  kind: 'web';
+  url: string;
+  width: number;
+  height: number;
+  refreshSec: number;
+  /** Page background left transparent (pages with a transparent body show only their content). */
+  transparent: boolean;
 };
 
 /** A picture (logo, lineup, sponsor card). w/h is its natural size in frame pixels. */
@@ -95,16 +133,21 @@ export type TickerOverlay = OverlayBase & {
 };
 
 export type Overlay =
-  ScoreboardOverlay | HtmlOverlay | ImageOverlay | BannerOverlay | TickerOverlay;
+  ScoreboardOverlay | HtmlOverlay | WebOverlay | ImageOverlay | BannerOverlay | TickerOverlay;
 
 /** Fields an editor may change (not the id or kind). */
 export type OverlayPatch = Partial<
   Omit<ScoreboardOverlay, 'id' | 'kind'> &
     Omit<HtmlOverlay, 'id' | 'kind'> &
+    Omit<WebOverlay, 'id' | 'kind'> &
     Omit<ImageOverlay, 'id' | 'kind'> &
     Omit<BannerOverlay, 'id' | 'kind'> &
     Omit<TickerOverlay, 'id' | 'kind'>
 >;
 
-/** What the built-in scoreboard view draws: the match setup plus the overlay's style. */
-export type ScoreboardConfig = MatchSetup & { style: ScoreboardStyle };
+/** What the built-in scoreboard view draws: the match setup plus the overlay's look. */
+export type ScoreboardConfig = MatchSetup & {
+  style: ScoreboardStyle;
+  colors: ScoreboardColors;
+  brandLogoUri: string | null;
+};
