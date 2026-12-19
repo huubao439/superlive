@@ -8,7 +8,13 @@ export type CaptureResult = { uri: string; w: number; h: number };
  * `width`/`height` are the view's size in layout units, which we treat as output pixels, so a
  * 640-wide scoreboard becomes a 640 px PNG designed for a 1920x1080 frame.
  * view-shot 6.1 takes width/height in points on iOS, hence the division by the pixel ratio.
- * (M3: verify the PNG size on device.)
+ *
+ * useRenderInContext: the overlay views live off-screen (OverlayCaptureHost puts them at
+ * x = -12000). view-shot's default iOS path, drawViewHierarchyInRect, snapshots what the screen
+ * shows, so off-screen views came back as blank transparent PNGs while still reporting success
+ * (seen on device: scoreboard, banner and ticker were "on" but invisible). renderInContext draws
+ * the layer tree directly and works off-screen; our overlay views are plain View/Text/Image,
+ * which it handles. Android ignores the option.
  */
 export async function captureLayer(
   view: HostInstance,
@@ -21,6 +27,7 @@ export async function captureLayer(
     result: 'tmpfile',
     width: width / ratio,
     height: height / ratio,
+    useRenderInContext: true,
   });
   return { uri, w: width, h: height };
 }
