@@ -1,12 +1,8 @@
 import ExpoModulesCore
-import HaishinKit
-import RTMPHaishinKit
 
 // Expo Modules DSL: `definition()` describes what JS can call.
-// `Function` runs synchronously on the JS thread; `AsyncFunction` returns a Promise
-// and runs on a background queue by default.
-//
-// M3 build spike: this only proves HaishinKit links into the Expo app. The engine API follows.
+// `Function` runs synchronously on the JS thread; `AsyncFunction` returns a Promise.
+// The real work happens in StreamEngine (main actor) and HaishinKit's actors.
 public class SuperliveEngineModule: Module {
   public func definition() -> ModuleDefinition {
     // JS loads this with requireNativeModule('SuperliveEngine').
@@ -14,18 +10,76 @@ public class SuperliveEngineModule: Module {
 
     Events("onStreamStatus", "onStreamStats")
 
+    OnCreate {
+      let module = self
+      Task { @MainActor in
+        StreamEngine.shared.emit = { name, body in
+          module.sendEvent(name, body.mapValues { $0 as Any? })
+        }
+      }
+    }
+
     Function("hello") {
-      // Touch both HaishinKit modules so a missing link shows up at build time.
-      let protocols = RTMPConnection.supportedProtocols.sorted().joined(separator: "/")
-      return "hello from Swift + HaishinKit (\(String(describing: MediaMixer.self)), \(protocols))"
+      return "hello from Swift + HaishinKit 2.3"
     }
 
     AsyncFunction("ping") { () -> String in
-      self.sendEvent("onStreamStatus", [
-        "status": "idle",
-        "message": "pong from Swift"
-      ])
+      self.sendEvent("onStreamStatus", ["status": "idle", "message": "pong from Swift"])
       return "pong"
     }
+
+    AsyncFunction("startPreview") { (config: VideoConfigRecord) async throws in
+      try await StreamEngine.shared.startPreview(config)
+    }
+
+    AsyncFunction("stopPreview") { () async in
+      await StreamEngine.shared.stopPreview()
+    }
+
+    AsyncFunction("startStream") { (url: String, key: String) async throws in
+      try await StreamEngine.shared.startStream(url: url, key: key)
+    }
+
+    AsyncFunction("stopStream") { () async in
+      await StreamEngine.shared.stopStream()
+    }
+
+    AsyncFunction("switchCamera") { () async throws in
+      try await StreamEngine.shared.switchCamera()
+    }
+
+    Function("setMicMuted") { (muted: Bool) in
+      Task { @MainActor in await StreamEngine.shared.setMicMuted(muted) }
+    }
+
+    Function("setZoom") { (level: Double) in
+      Task { @MainActor in await StreamEngine.shared.setZoom(level) }
+    }
+
+    Function("setBitrate") { (kbps: Int) in
+      Task { @MainActor in await StreamEngine.shared.setBitrate(kbps) }
+    }
+
+    Function("setOverlayLayers") { (layers: [OverlayLayerRecord]) in
+      // Decode PNGs now, on the JS thread: JS deletes the previous capture files right after.
+      let data = layers.map { layer in
+        OverlayLayerData(
+          id: layer.id,
+          image: OverlayImageLoader.load(layer.uri),
+          x: CGFloat(layer.x), y: CGFloat(layer.y), w: CGFloat(layer.w), h: CGFloat(layer.h),
+          visible: layer.visible,
+          zIndex: layer.zIndex,
+          scrollSpeed: layer.scroll.map { CGFloat($0.speed) }
+        )
+      }
+      Task { @MainActor in StreamEngine.shared.setOverlayLayers(data) }
+    }
+
+    Function("updateOverlayImage") { (id: String, uri: String) in
+      let image = OverlayImageLoader.load(uri)
+      Task { @MainActor in StreamEngine.shared.updateOverlayImage(id: id, image: image) }
+    }
+
+    View(EnginePreviewView.self) {}
   }
 }

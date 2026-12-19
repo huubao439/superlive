@@ -3,13 +3,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { EnginePreviewProps } from './SuperliveEngine.types';
 
 /**
- * Native preview surface. M3 replaces this placeholder with the HaishinKit view
- * (requireNativeView). It is a plain view for now so the iOS build keeps working.
+ * Android preview placeholder (Android is on hold). iOS uses EnginePreview.ios.tsx (HaishinKit view);
+ * web uses EnginePreview.web.tsx.
  */
 export default function EnginePreview({ style }: EnginePreviewProps) {
   return (
     <View style={[styles.root, style]} testID="engine-preview">
-      <Text style={styles.text}>Native preview arrives in M3 (iOS engine).</Text>
+      <Text style={styles.text}>Native preview is not available on this platform yet.</Text>
     </View>
   );
 }
