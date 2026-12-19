@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android", "web"],
+  "apple": {
+    "modules": ["SuperliveEngineModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.superliveengine.SuperliveEngineModule"]
+  }
+}

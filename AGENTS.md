@@ -29,10 +29,13 @@ Run lint and typecheck before declaring any task done.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 
-## Building with EAS
+## Building (project-specific: NO EAS)
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+This project must not use EAS Build/Submit/Update or TestFlight (no paid Apple account, developer has no Mac).
+
+- iOS: `.github/workflows/ios-build.yml` builds an unsigned IPA on a macOS runner (`npm run build:ios [-- devclient]`); it is sideloaded with a free Apple ID. Only use iOS capabilities that free signing allows: camera, microphone, `UIBackgroundModes: audio`, network. No push, App Groups, iCloud, Sign in with Apple, associated domains.
+- Android: `npx expo run:android` locally (emulator with webcam).
+- Streaming engine: local Expo module `modules/superlive-engine` (web mock / Kotlin + RootEncoder / Swift + HaishinKit 2.x). Its API contract is `modules/superlive-engine/src/SuperliveEngine.types.ts`; app code imports it only via `src/engine`.
 
 ## Rules
 

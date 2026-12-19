@@ -1,17 +1,27 @@
 {
   "expo": {
-    "name": "superlive",
+    "name": "SuperLive",
     "slug": "superlive",
-    "version": "1.0.0",
-    "orientation": "portrait",
+    "scheme": "superlive",
+    "version": "0.1.0",
+    "orientation": "default",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "com.superlive.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "SuperLive uses the camera to stream your match live.",
+        "NSMicrophoneUsageDescription": "SuperLive uses the microphone to include sound in your live stream.",
+        "UIBackgroundModes": ["audio"],
+        "CFBundleAllowMixedLocalizations": true
+      }
     },
     "android": {
+      "package": "com.superlive.app",
+      "permissions": ["android.permission.CAMERA", "android.permission.RECORD_AUDIO"],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0B1220",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -20,6 +30,14 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "locales": {
+      "en": "./locales/en.json",
+      "vi": "./locales/vi.json"
+    },
+    "plugins": ["expo-router", "expo-status-bar"],
+    "experiments": {
+      "typedRoutes": true
     }
   }
 }

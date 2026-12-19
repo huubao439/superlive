@@ -1,0 +1,13 @@
+# Local RTMP server for testing streams without YouTube/Facebook.
+#   docker compose up -d
+# Publish to:  rtmp://localhost:1935/live/test        (from the Android emulator: rtmp://10.0.2.2:1935/live/test)
+# Watch with:  ffplay rtmp://localhost:1935/live/test   or VLC, or HLS in a browser: http://localhost:8888/live/test
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: superlive-mediamtx
+    restart: unless-stopped
+    ports:
+      - '1935:1935' # RTMP
+      - '8554:8554' # RTSP
+      - '8888:8888' # HLS (browser playback)

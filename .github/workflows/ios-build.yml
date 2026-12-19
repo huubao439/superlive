@@ -1,0 +1,110 @@
+# Builds an UNSIGNED iOS .ipa on a GitHub macOS runner (no Mac, no paid Apple account).
+# Install the result with Sideloadly + a free Apple ID (it re-signs the app; expires after 7 days).
+#
+# Trigger manually (Actions tab or scripts/build-ios.ps1) or by pushing a tag v*.
+# It deliberately does NOT run on every push: macOS minutes are expensive.
+
+name: iOS build (unsigned IPA)
+
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 'release = standalone app with embedded JS; devclient = Debug dev client that loads JS from Metro'
+        type: choice
+        options: [release, devclient]
+        default: release
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VARIANT: ${{ github.event.inputs.variant || 'release' }}
+  EXPO_NO_TELEMETRY: '1'
+  CI: '1'
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # HaishinKit 2.3.x (M3) needs Xcode 26+. Pick the newest stable Xcode on the runner.
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      # Generates ios/ from app.json and config plugins (Continuous Native Generation).
+      # --no-install: pods are installed below, after the cache is restored.
+      - name: Expo prebuild (iOS)
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Restore CocoaPods cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios/Pods
+            ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ hashFiles('package-lock.json', 'app.json', 'modules/**/*.podspec') }}
+          restore-keys: pods-${{ runner.os }}-
+
+      - name: Pod install
+        working-directory: ios
+        run: pod install
+
+      - name: Archive (unsigned)
+        run: |
+          set -euo pipefail
+          WORKSPACE=$(ls -d ios/*.xcworkspace | head -n 1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          if [ "$VARIANT" = "release" ]; then CONFIG=Release; else CONFIG=Debug; fi
+          echo "Workspace=$WORKSPACE Scheme=$SCHEME Configuration=$CONFIG"
+          xcodebuild -version
+
+          # Release embeds the JS bundle (the "Bundle React Native code" build phase runs for Release).
+          # Debug skips it; the dev client loads JS from Metro on your PC instead.
+          xcodebuild archive \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration "$CONFIG" \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/SuperLive.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/ipa"
+          mkdir -p "$OUT/Payload"
+          cp -R "$RUNNER_TEMP/SuperLive.xcarchive/Products/Applications/"*.app "$OUT/Payload/"
+          cd "$OUT"
+          # -y keeps symlinks inside embedded frameworks intact.
+          zip -qry "SuperLive-$VARIANT-unsigned.ipa" Payload
+          ls -lh "SuperLive-$VARIANT-unsigned.ipa"
+          echo "IPA_PATH=$OUT/SuperLive-$VARIANT-unsigned.ipa" >> "$GITHUB_ENV"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SuperLive-${{ env.VARIANT }}-unsigned
+          path: ${{ env.IPA_PATH }}
+          retention-days: 7
+          compression-level: 0 # an .ipa is already a zip
+          if-no-files-found: error

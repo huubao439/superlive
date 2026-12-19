@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "SuperLive dùng camera để phát trực tiếp trận đấu của bạn.",
+    "NSMicrophoneUsageDescription": "SuperLive dùng micro để thu âm thanh cho buổi phát trực tiếp."
+  }
+}

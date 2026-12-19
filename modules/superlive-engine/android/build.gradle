@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.superliveengine'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.superliveengine"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+// M2 adds RootEncoder here:
+//   repositories { maven { url 'https://jitpack.io' } }
+//   dependencies { implementation "com.github.pedroSG94.RootEncoder:library:2.8.2" }
