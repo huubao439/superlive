@@ -10,6 +10,7 @@
     "ios": {
       "bundleIdentifier": "com.superlive.app",
       "supportsTablet": true,
+      "requireFullScreen": true,
       "infoPlist": {
         "NSCameraUsageDescription": "SuperLive uses the camera to stream your match live.",
         "NSMicrophoneUsageDescription": "SuperLive uses the microphone to include sound in your live stream.",
@@ -37,6 +38,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-screen-orientation",
       "expo-status-bar",
       "expo-secure-store",
       [

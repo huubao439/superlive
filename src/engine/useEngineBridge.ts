@@ -5,7 +5,7 @@ import { SuperliveEngineModule } from './index';
 
 /**
  * Mounted once in the root layout: runs the hello() smoke test and forwards the engine's
- * status/stats events into the engine store.
+ * status, stats and device events into the engine store.
  */
 export function useEngineBridge(): void {
   useEffect(() => {
@@ -24,6 +24,9 @@ export function useEngineBridge(): void {
       ),
       SuperliveEngineModule.addListener('onStreamStats', (e) =>
         useEngineStore.getState().setStats(e),
+      ),
+      SuperliveEngineModule.addListener('onDeviceStatus', (e) =>
+        useEngineStore.getState().setDevice(e),
       ),
     ];
     SuperliveEngineModule.ping().catch((e: unknown) =>

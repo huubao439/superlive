@@ -23,8 +23,8 @@ const API_METHODS = [
 ] as const satisfies readonly (keyof SuperliveEngineApi)[];
 
 /**
- * The engine API. Until the iOS engine lands (M3) the native module only has hello()/ping(), so
- * any missing method becomes a no-op that warns once instead of crashing the app.
+ * The engine API. A method the native module lacks (Android stub, stale dev build) becomes a no-op
+ * that warns once instead of crashing the app.
  */
 export const engine: SuperliveEngineApi = (() => {
   const mod = SuperliveEngineModule as unknown as Record<string, unknown>;
@@ -50,8 +50,11 @@ export const engine: SuperliveEngineApi = (() => {
 
 /** The raw module, for the hello()/ping() smoke test and event listeners. */
 export { SuperliveEngineModule, EnginePreview };
+export { adaptiveFloorKbps, RECONNECT_WINDOW_MS } from '../../modules/superlive-engine';
 export type {
+  DeviceStatusEvent,
   EnginePreviewProps,
+  ThermalState,
   OverlayLayer,
   StreamStatsEvent,
   StreamStatus,

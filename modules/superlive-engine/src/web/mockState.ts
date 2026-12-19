@@ -1,4 +1,12 @@
-import type { OverlayLayer, StreamStatus, VideoConfig } from '../SuperliveEngine.types';
+import type {
+  OverlayLayer,
+  StreamStatus,
+  ThermalState,
+  VideoConfig,
+} from '../SuperliveEngine.types';
+
+/** Simulated network for testing reliability in the browser. */
+export type MockNetwork = 'ok' | 'down' | 'congested';
 
 /**
  * Shared state of the web mock engine. The module (calls from JS) writes it and the
@@ -14,7 +22,16 @@ export type MockEngineState = {
   muted: boolean;
   zoom: number;
   facing: 'back' | 'front';
+  /** Preset (maximum) bitrate set by startPreview/setBitrate. */
   bitrateKbps: number;
+  /** Current adaptive target. */
+  targetKbps: number;
+  network: MockNetwork;
+  thermal: ThermalState;
+  batteryLevel: number | null;
+  charging: boolean;
+  /** Page hidden while live: the preview shows the "Be right back" card. */
+  brb: boolean;
   /** Last engine calls, newest last. Shown by `<EnginePreview showLog />`. */
   log: string[];
 };
@@ -32,6 +49,12 @@ let state: MockEngineState = {
   zoom: 1,
   facing: 'back',
   bitrateKbps: 0,
+  targetKbps: 0,
+  network: 'ok',
+  thermal: 'nominal',
+  batteryLevel: null,
+  charging: false,
+  brb: false,
   log: [],
 };
 

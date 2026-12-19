@@ -6,6 +6,7 @@ import { Button, Card, SectionTitle, Segmented } from '../components/ui';
 import { engine } from '../engine';
 import { PreviewBox } from '../features/live/PreviewBox';
 import { useEnginePreview } from '../features/live/useEnginePreview';
+import { useOrientationLock } from '../features/live/useOrientationLock';
 import { useNow } from '../hooks/useNow';
 import { confirm } from '../lib/confirm';
 import { elapsedMs, formatClock, PERIODS } from '../match/clock';
@@ -14,6 +15,7 @@ import { isStreamActive, useEngineStore } from '../store/engineStore';
 import { useLiveSettingsStore } from '../store/liveSettingsStore';
 import { useMatchStore, type Side } from '../store/matchStore';
 import { useActivePreset, usePresetStore } from '../store/presetStore';
+import { bitrateWarning, deviceWarnings, type Warning } from '../stream/reliability';
 import { colors, spacing } from '../theme';
 
 const STATUS_LABEL = {
@@ -26,10 +28,12 @@ const STATUS_LABEL = {
 } as const;
 
 export default function LiveControlScreen() {
-  useEnginePreview();
+  const config = useEnginePreview();
   const orientation = useLiveSettingsStore((s) => s.orientation);
+  useOrientationLock(orientation);
   const status = useEngineStore((s) => s.status);
   const stats = useEngineStore((s) => s.stats);
+  const device = useEngineStore((s) => s.device);
   const preset = useActivePreset();
   const setLayout = usePresetStore((s) => s.setLayout);
   const match = useMatchStore();
@@ -37,6 +41,8 @@ export default function LiveControlScreen() {
   const { width, height } = useWindowDimensions();
   const side = width >= 900 || (width > height && width >= 700);
   const active = isStreamActive(status.status);
+  const lowered = active ? bitrateWarning(stats, config.bitrateKbps) : null;
+  const warnings: Warning[] = [...deviceWarnings(device), ...(lowered ? [lowered] : [])];
 
   const now = useNow(match.clock.running ? 250 : null);
   const clock = formatClock(
@@ -174,7 +180,12 @@ export default function LiveControlScreen() {
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
       <View
-        style={[styles.statusBar, status.status === 'live' && styles.statusLive]}
+        style={[
+          styles.statusBar,
+          status.status === 'live' && styles.statusLive,
+          status.status === 'reconnecting' && styles.statusReconnecting,
+          status.status === 'failed' && styles.statusFailed,
+        ]}
         testID="live-status"
       >
         <Text style={styles.statusText}>
@@ -182,13 +193,38 @@ export default function LiveControlScreen() {
           {STATUS_LABEL[status.status]}
         </Text>
         <Text style={styles.statText}>{formatDuration(stats?.durationSec ?? 0)}</Text>
-        <Text style={styles.statText}>
-          {stats ? `${stats.bitrateKbps} kbps · ${stats.fps} fps` : '-'}
+        <Text style={styles.statText} testID="live-stats">
+          {status.status === 'reconnecting'
+            ? 'no signal'
+            : stats
+              ? `${stats.bitrateKbps} kbps · ${stats.fps} fps`
+              : '-'}
         </Text>
+        {status.status === 'reconnecting' ? (
+          <Text style={styles.statText} testID="live-reconnect">
+            {`Attempt ${status.attempt ?? 1}${status.secondsLeft !== undefined ? ` · ${status.secondsLeft} s left` : ''}`}
+          </Text>
+        ) : null}
         {status.status === 'failed' && status.message ? (
           <Text style={styles.statText}>{status.message}</Text>
         ) : null}
       </View>
+
+      {status.status === 'reconnecting' ? (
+        <Banner
+          level="warn"
+          text="Connection lost. Reconnecting automatically; the camera keeps running. Viewers will see the stream resume."
+        />
+      ) : null}
+      {warnings.map((w) => (
+        <Banner key={w.id} level={w.level} text={w.text} testID={`live-warning-${w.id}`} />
+      ))}
+      {active ? (
+        <Text style={styles.tip} testID="live-tip">
+          Stay in SuperLive while live. Leaving the app pauses the camera and viewers see “Be right
+          back”.
+        </Text>
+      ) : null}
 
       <View style={[styles.main, side && styles.mainSide]}>
         <View style={[styles.col, side && { flex: 1 }]}>
@@ -261,6 +297,25 @@ function TeamScore({
   );
 }
 
+function Banner({
+  level,
+  text,
+  testID,
+}: {
+  level: Warning['level'];
+  text: string;
+  testID?: string;
+}) {
+  return (
+    <View
+      style={[styles.banner, level === 'danger' ? styles.bannerDanger : styles.bannerWarn]}
+      testID={testID}
+    >
+      <Text style={styles.bannerText}>{text}</Text>
+    </View>
+  );
+}
+
 function formatDuration(sec: number): string {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
@@ -284,6 +339,13 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   statusLive: { backgroundColor: colors.accent },
+  statusReconnecting: { backgroundColor: '#B26A00' },
+  statusFailed: { backgroundColor: '#8B1E2B' },
+  banner: { borderRadius: 10, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  bannerWarn: { backgroundColor: '#5A4310' },
+  bannerDanger: { backgroundColor: '#6B1A1A' },
+  bannerText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  tip: { color: colors.textMuted, fontSize: 13 },
   statusText: { color: '#fff', fontSize: 18, fontWeight: '900' },
   statText: { color: '#fff', fontSize: 15, fontVariant: ['tabular-nums'] },
   main: { gap: spacing.md },

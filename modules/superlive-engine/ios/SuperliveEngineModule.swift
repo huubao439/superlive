@@ -8,7 +8,7 @@ public class SuperliveEngineModule: Module {
     // JS loads this with requireNativeModule('SuperliveEngine').
     Name("SuperliveEngine")
 
-    Events("onStreamStatus", "onStreamStats")
+    Events("onStreamStatus", "onStreamStats", "onDeviceStatus")
 
     OnCreate {
       let module = self

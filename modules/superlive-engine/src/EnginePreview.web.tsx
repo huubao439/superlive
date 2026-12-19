@@ -101,6 +101,7 @@ export default function EnginePreview({ style, showLog }: EnginePreviewProps) {
         }
         const layers = [...st.layers].filter((l) => l.visible).sort((a, b) => a.zIndex - b.zIndex);
         for (const layer of layers) drawLayer(ctx, imageFor(layer.uri), layer, W, H, t);
+        if (st.brb) drawBeRightBack(ctx, W, H);
       }
       raf = requestAnimationFrame(frame);
     };
@@ -135,6 +136,21 @@ export default function EnginePreview({ style, showLog }: EnginePreviewProps) {
 }
 
 /** Draw a video frame filling the canvas (crop, never letterbox), with a centre digital zoom. */
+/** Same card as the iOS engine sends while the app is in the background. */
+function drawBeRightBack(ctx: CanvasRenderingContext2D, W: number, H: number) {
+  ctx.fillStyle = '#0B1220';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `900 ${Math.round(Math.min(W, H) * 0.12)}px sans-serif`;
+  ctx.fillText('BE RIGHT BACK', W / 2, H * 0.45);
+  ctx.fillStyle = '#93A1BC';
+  ctx.font = `600 ${Math.round(Math.min(W, H) * 0.06)}px sans-serif`;
+  ctx.fillText('Quay lại ngay', W / 2, H * 0.58);
+  ctx.textBaseline = 'alphabetic';
+}
+
 function drawCover(
   ctx: CanvasRenderingContext2D,
   src: CanvasImageSource,

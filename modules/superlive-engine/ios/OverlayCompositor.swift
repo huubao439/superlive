@@ -77,6 +77,8 @@ final class OverlayCompositor {
   private var testSignal: TestSignalScreenObject?
   private var frameSize = CGSize(width: 1280, height: 720)
   private var layers: [OverlayLayerData] = []
+  /// Full-frame "Be right back" card shown while the app leaves the foreground; always on top.
+  private var beRightBack: ImageScreenObject?
 
   /// Created on the main actor by StreamEngine; all other work happens on ScreenActor.
   nonisolated init() {}
@@ -90,7 +92,22 @@ final class OverlayCompositor {
     frameSize = size
     screen.size = size
     testSignal?.size = size
+    beRightBack?.size = size
     apply(layers, screen: screen)
+  }
+
+  /// Shows (image) or removes (nil) the full-frame "Be right back" card above everything.
+  func setBeRightBack(_ image: CIImage?, screen: Screen) {
+    if let image {
+      let card = beRightBack ?? ImageScreenObject(id: "superlive.beRightBack")
+      card.size = frameSize
+      card.ciImage = image
+      beRightBack = card
+      raiseBeRightBack(screen: screen)
+    } else if let card = beRightBack {
+      screen.removeChild(card)
+      beRightBack = nil
+    }
   }
 
   /// Shows HaishinKit's moving test signal instead of the camera.
@@ -174,6 +191,7 @@ final class OverlayCompositor {
       for id in sorted where objects[id]?.parent == nil {
         try? screen.addChild(objects[id])
       }
+      raiseBeRightBack(screen: screen)
       return
     }
     for id in sorted {
@@ -183,6 +201,13 @@ final class OverlayCompositor {
       try? screen.addChild(objects[id])
     }
     order = sorted
+    raiseBeRightBack(screen: screen)
+  }
+
+  private func raiseBeRightBack(screen: Screen) {
+    guard let card = beRightBack else { return }
+    if card.parent != nil { screen.removeChild(card) }
+    try? screen.addChild(card)
   }
 }
 

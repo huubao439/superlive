@@ -3,7 +3,7 @@
  * Identical on web (mock), Android (RootEncoder) and iOS (HaishinKit):
  * app code never branches by platform.
  *
- * Status: web mock implements everything (M1). iOS fills it in at M3.
+ * Status: web mock and iOS (HaishinKit) implement everything; Android is a stub (on hold).
  *
  * Change from the original brief: `startPreview` takes no view tag. The engine has exactly one
  * preview surface, the `<EnginePreview />` component, which attaches itself to the engine when it
@@ -43,19 +43,37 @@ export type StreamStatus = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'fa
 
 export type StreamStatusEvent = {
   status: StreamStatus;
+  /** Human-readable detail: the error for `failed`, "Attempt n" for `reconnecting`. */
   message?: string;
+  /** `reconnecting` only: 1-based attempt number and the time left before giving up. */
+  attempt?: number;
+  secondsLeft?: number;
 };
 
 export type StreamStatsEvent = {
+  /** What actually went out over the network in the last second. */
   bitrateKbps: number;
+  /** What the encoder is set to now (adaptive bitrate lowers it when the network struggles). */
+  targetBitrateKbps: number;
   fps: number;
   droppedFrames: number;
   durationSec: number;
 };
 
+export type ThermalState = 'nominal' | 'fair' | 'serious' | 'critical';
+
+/** Sent when the preview starts and whenever heat or battery changes. */
+export type DeviceStatusEvent = {
+  thermal: ThermalState;
+  /** 0..1, or null when unknown (simulator, desktop browser without the Battery API). */
+  batteryLevel: number | null;
+  charging: boolean;
+};
+
 export type SuperliveEngineEvents = {
   onStreamStatus: (event: StreamStatusEvent) => void;
   onStreamStats: (event: StreamStatsEvent) => void;
+  onDeviceStatus: (event: DeviceStatusEvent) => void;
 };
 
 export interface SuperliveEngineApi {
@@ -67,6 +85,7 @@ export interface SuperliveEngineApi {
   switchCamera(): Promise<void>;
   setMicMuted(muted: boolean): void;
   setZoom(level: number): void;
+  /** Sets the preset bitrate; adaptive bitrate may go below it but never above. */
   setBitrate(kbps: number): void;
   /** Full replace of all overlay layers. */
   setOverlayLayers(layers: OverlayLayer[]): void;

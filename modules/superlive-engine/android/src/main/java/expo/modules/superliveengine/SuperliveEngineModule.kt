@@ -11,7 +11,7 @@ class SuperliveEngineModule : Module() {
     // JS loads this with requireNativeModule('SuperliveEngine').
     Name("SuperliveEngine")
 
-    Events("onStreamStatus", "onStreamStats")
+    Events("onStreamStatus", "onStreamStats", "onDeviceStatus")
 
     Function("hello") {
       "hello from Kotlin"
