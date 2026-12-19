@@ -1,7 +1,7 @@
 import { engine } from '../engine';
 import { useYouTubeStore } from '../store/youtubeStore';
-import { createYouTubeApi, type Channel, type Privacy } from './api';
-import { createYouTubeLive, endYouTubeLive, ensureYouTubeLive } from './session';
+import { createYouTubeApi, type Channel, type YouTubeEvent } from './api';
+import { endYouTubeLive, ensureYouTubeLive, prepareYouTubeEvent } from './session';
 import { getAccessToken, revokeAndClear } from './tokens';
 
 /**
@@ -16,14 +16,17 @@ let generation = 0;
 
 const store = () => useYouTubeStore.getState();
 
-/** Creates a broadcast on the signed-in channel and starts streaming to it. */
-export async function startYouTubeStream(opts: { title: string; privacy: Privacy }): Promise<void> {
-  if (store().current) {
+/** Starts streaming to an event (broadcast) on the signed-in channel. */
+export async function startYouTubeEvent(
+  event: Pick<YouTubeEvent, 'id' | 'title' | 'boundStreamId'>,
+): Promise<void> {
+  const open = store().current;
+  if (open && open.broadcastId !== event.id) {
     throw new Error(
-      'A YouTube broadcast from an earlier stream is still open. Open Live Control to retry or end it first.',
+      'Another YouTube broadcast from an earlier stream is still open. End it from the Live screen first.',
     );
   }
-  const live = await createYouTubeLive(youtubeApi, opts);
+  const live = await prepareYouTubeEvent(youtubeApi, event);
   ingest = { rtmpUrl: live.rtmpUrl, streamKey: live.streamKey };
   store().setCurrent({
     broadcastId: live.broadcastId,
@@ -35,8 +38,7 @@ export async function startYouTubeStream(opts: { title: string; privacy: Privacy
   try {
     await engine.startStream(live.rtmpUrl, live.streamKey);
   } catch (e) {
-    // Could not even connect: remove the empty broadcast again.
-    await endYouTubeLive(youtubeApi, live).catch(() => undefined);
+    // Could not even connect: nothing went live, the event stays upcoming.
     store().setCurrent(null);
     ingest = null;
     throw e;
@@ -48,7 +50,7 @@ export async function startYouTubeStream(opts: { title: string; privacy: Privacy
 export async function retryYouTubeStream(): Promise<void> {
   if (!ingest) {
     throw new Error(
-      'The ingest key for this broadcast is no longer in memory (the app was restarted). End the broadcast and start a new one.',
+      'The ingest key for this broadcast is no longer in memory (the app was restarted). Pick the event again from the YouTube page.',
     );
   }
   store().patchCurrent({ phase: 'starting', message: undefined });
@@ -60,7 +62,7 @@ export function canRetryYouTubeStream(): boolean {
   return ingest !== null;
 }
 
-/** Ends (or deletes, if it never went live) the current broadcast and remembers its link. */
+/** Ends the current broadcast (if it went live) and remembers its link. */
 export async function endYouTubeBroadcast(): Promise<void> {
   const current = store().current;
   if (!current) return;

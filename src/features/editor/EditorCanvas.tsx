@@ -1,10 +1,11 @@
-import { useLayoutEffect, useState } from 'react';
-import { Image, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { memo, useLayoutEffect, useState } from 'react';
+import { Image, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   clampPosition,
   clampScale,
-  ESTIMATED_SIZE,
+  estimatedSize,
   layerRect,
   SAFE_MARGIN,
   snapPosition,
@@ -12,131 +13,157 @@ import {
   type Rect,
 } from '../../overlay/geometry';
 import type { LayerImage, LayerImages } from '../../overlay/layers';
-import {
-  LAYER_IDS,
-  LAYER_LABELS,
-  type LayerId,
-  type LayerLayout,
-  type OverlayPreset,
-} from '../../overlay/types';
+import type { LayerLayout, Overlay } from '../../overlay/types';
 import { colors } from '../../theme';
 
 type Props = {
-  preset: OverlayPreset;
+  overlays: Overlay[];
   images: LayerImages;
   orientation: Orientation;
-  selected: LayerId | null;
-  onSelect: (id: LayerId) => void;
-  setLayout: (id: LayerId, patch: Partial<LayerLayout>) => void;
+  selected: string | null;
+  onSelect: (id: string) => void;
+  setLayout: (id: string, patch: Partial<LayerLayout>) => void;
+  onToggleLock: (id: string) => void;
+  /** Canvas size in screen points (the parent fits it to the available space). */
+  width: number;
+  height: number;
 };
 
 type Guides = { x: number[]; y: number[] };
+const NO_GUIDES: Guides = { x: [], y: [] };
+const sameGuides = (a: Guides, b: Guides) => a.x.join() === b.x.join() && a.y.join() === b.y.join();
 
 /**
- * WYSIWYG editing surface: shows the captured overlay PNGs at their output position over a pitch
- * background. Drag a layer to move it (snaps to the safe area and centre lines); drag the round
- * handle to resize.
+ * WYSIWYG editing surface: the overlay PNGs at their output position on a grid. Drag a layer to
+ * move it (snaps to the safe area and centre lines); drag the corner handle to resize. While a
+ * finger is down only that layer re-renders; the layout is saved once, when it is released.
  */
 export function EditorCanvas({
-  preset,
+  overlays,
   images,
   orientation,
   selected,
   onSelect,
   setLayout,
+  onToggleLock,
+  width,
+  height,
 }: Props) {
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  const [guides, setGuides] = useState<Guides>({ x: [], y: [] });
-  const portrait = orientation === 'portrait';
+  const [guides, setGuidesState] = useState<Guides>(NO_GUIDES);
+  const [setGuides] = useState(
+    () => (g: Guides) => setGuidesState((prev) => (sameGuides(prev, g) ? prev : g)),
+  );
+  const canvas = { w: width, h: height };
 
   return (
-    <View
-      style={[styles.canvas, portrait ? styles.portrait : styles.landscape]}
-      onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
-      testID="editor-canvas"
-    >
-      <PitchBackground portrait={portrait} />
+    <View style={[styles.canvas, { width, height }]} testID="editor-canvas">
+      <Grid
+        cols={orientation === 'landscape' ? 16 : 9}
+        rows={orientation === 'landscape' ? 9 : 16}
+      />
       <View pointerEvents="none" style={styles.safeArea} />
-      {size.w > 0 &&
+      {width > 0 &&
         // Hidden layers are drawn only while selected (faded), and the selected layer is drawn
         // last so it stays grabbable even under a full-frame poster.
-        [...LAYER_IDS.filter((id) => id !== selected), ...LAYER_IDS.filter((id) => id === selected)]
-          .filter((id) => preset.layout[id].visible || id === selected)
-          .map((id) => {
-            const layout = preset.layout[id];
-            const image = images[id];
-            const rect = layerRect(layout, image ?? ESTIMATED_SIZE[id], orientation);
-            return (
-              <LayerBox
-                key={id}
-                id={id}
-                rect={rect}
-                layout={layout}
-                image={image}
-                canvas={size}
-                selected={selected === id}
-                onSelect={onSelect}
-                setLayout={setLayout}
-                setGuides={setGuides}
-              />
-            );
-          })}
+        [...overlays.filter((o) => o.id !== selected), ...overlays.filter((o) => o.id === selected)]
+          .filter((o) => o.visible || o.id === selected)
+          .map((o) => (
+            <LayerBox
+              key={o.id}
+              overlay={o}
+              image={images[o.id]}
+              orientation={orientation}
+              canvasW={canvas.w}
+              canvasH={canvas.h}
+              selected={selected === o.id}
+              onSelect={onSelect}
+              setLayout={setLayout}
+              setGuides={setGuides}
+              onToggleLock={onToggleLock}
+            />
+          ))}
       {guides.x.map((g) => (
-        <View key={`gx${g}`} pointerEvents="none" style={[styles.guideV, { left: g * size.w }]} />
+        <View key={`gx${g}`} pointerEvents="none" style={[styles.guideV, { left: g * width }]} />
       ))}
       {guides.y.map((g) => (
-        <View key={`gy${g}`} pointerEvents="none" style={[styles.guideH, { top: g * size.h }]} />
+        <View key={`gy${g}`} pointerEvents="none" style={[styles.guideH, { top: g * height }]} />
       ))}
     </View>
   );
 }
 
 type BoxProps = {
-  id: LayerId;
-  rect: Rect;
-  layout: LayerLayout;
+  overlay: Overlay;
   image: LayerImage | undefined;
-  canvas: { w: number; h: number };
+  orientation: Orientation;
+  canvasW: number;
+  canvasH: number;
   selected: boolean;
-  onSelect: (id: LayerId) => void;
-  setLayout: (id: LayerId, patch: Partial<LayerLayout>) => void;
+  onSelect: (id: string) => void;
+  setLayout: (id: string, patch: Partial<LayerLayout>) => void;
   setGuides: (g: Guides) => void;
+  onToggleLock: (id: string) => void;
 };
 
-type DragStart = { x: number; y: number; scale: number; wPx: number; widthFrac: number };
+type DragStart = { layout: LayerLayout; rect: Rect };
 /** Mutable drag context shared by a layer's two PanResponders (deliberately not React state). */
-type DragCtx = { props: BoxProps; start: DragStart };
+type DragCtx = {
+  props: BoxProps;
+  start: DragStart | null;
+  draft: LayerLayout | null;
+  setDraft: (l: LayerLayout | null) => void;
+};
 
-function beginDrag(ctx: DragCtx) {
+const rectOf = (p: BoxProps, layout: LayerLayout) =>
+  layerRect(layout, p.image ?? estimatedSize(p.overlay), p.orientation);
+
+function begin(ctx: DragCtx) {
   const p = ctx.props;
-  ctx.start = {
-    x: p.layout.x,
-    y: p.layout.y,
-    scale: p.layout.scale,
-    wPx: Math.max(1, p.rect.w * p.canvas.w),
-    widthFrac: p.layout.widthFrac ?? 1,
-  };
-  p.onSelect(p.id);
+  const layout = p.overlay.layout;
+  ctx.start = { layout, rect: rectOf(p, layout) };
+  ctx.draft = null;
+  p.onSelect(p.overlay.id);
+}
+
+function update(ctx: DragCtx, layout: LayerLayout) {
+  ctx.draft = layout;
+  ctx.setDraft(layout);
+}
+
+function commit(ctx: DragCtx) {
+  const p = ctx.props;
+  p.setGuides(NO_GUIDES);
+  if (ctx.draft) {
+    const { x, y, scale, widthFrac } = ctx.draft;
+    p.setLayout(
+      p.overlay.id,
+      widthFrac === undefined ? { x, y, scale } : { x, y, scale, widthFrac },
+    );
+  }
+  ctx.draft = null;
+  ctx.start = null;
+  ctx.setDraft(null);
 }
 
 /** Drag the layer body: move, snapping to safe-area edges and centre lines. */
 function createMoveResponder(ctx: DragCtx) {
-  const end = () => ctx.props.setGuides({ x: [], y: [] });
   return PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: () => beginDrag(ctx),
+    onPanResponderGrant: () => begin(ctx),
     onPanResponderMove: (_e, g) => {
       const p = ctx.props;
-      const nx = ctx.start.x + g.dx / p.canvas.w;
-      const ny = ctx.start.y + g.dy / p.canvas.h;
-      const snap = snapPosition(nx, ny, p.rect.w, p.rect.h);
+      const s = ctx.start;
+      if (!s || p.overlay.locked) return;
+      const nx = s.layout.x + g.dx / p.canvasW;
+      const ny = s.layout.y + g.dy / p.canvasH;
+      const snap = snapPosition(nx, ny, s.rect.w, s.rect.h);
       p.setGuides({ x: snap.guidesX, y: snap.guidesY });
-      p.setLayout(p.id, { x: snap.x, y: snap.y });
+      update(ctx, { ...s.layout, x: snap.x, y: snap.y });
     },
-    onPanResponderRelease: end,
-    onPanResponderTerminate: end,
+    onPanResponderRelease: () => commit(ctx),
+    onPanResponderTerminate: () => commit(ctx),
   });
 }
 
@@ -146,31 +173,41 @@ function createResizeResponder(ctx: DragCtx) {
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: () => beginDrag(ctx),
+    onPanResponderGrant: () => begin(ctx),
     onPanResponderMove: (_e, g) => {
       const p = ctx.props;
-      if (p.id === 'ticker') {
-        const widthFrac = Math.min(1, Math.max(0.2, ctx.start.widthFrac + g.dx / p.canvas.w));
-        const pos = clampPosition(p.layout.x, p.layout.y, widthFrac, p.rect.h);
-        p.setLayout(p.id, { widthFrac, ...pos });
+      const s = ctx.start;
+      if (!s || p.overlay.locked) return;
+      if (p.overlay.kind === 'ticker') {
+        const widthFrac = Math.min(1, Math.max(0.2, s.rect.w + g.dx / p.canvasW));
+        update(ctx, {
+          ...s.layout,
+          widthFrac,
+          ...clampPosition(s.layout.x, s.layout.y, widthFrac, s.rect.h),
+        });
         return;
       }
-      const ratio = (ctx.start.wPx + g.dx) / ctx.start.wPx;
-      const scale = clampScale(ctx.start.scale * ratio);
-      const w = (p.rect.w * scale) / p.layout.scale;
-      const h = (p.rect.h * scale) / p.layout.scale;
-      p.setLayout(p.id, { scale, ...clampPosition(p.layout.x, p.layout.y, w, h) });
+      const wPx = Math.max(1, s.rect.w * p.canvasW);
+      const scale = clampScale(s.layout.scale * ((wPx + g.dx) / wPx));
+      const k = scale / s.layout.scale;
+      update(ctx, {
+        ...s.layout,
+        scale,
+        ...clampPosition(s.layout.x, s.layout.y, s.rect.w * k, s.rect.h * k),
+      });
     },
+    onPanResponderRelease: () => commit(ctx),
+    onPanResponderTerminate: () => commit(ctx),
   });
 }
 
-function LayerBox(props: BoxProps) {
-  const { id, rect, layout, image, canvas, selected } = props;
-  const uri = image?.uri ?? null;
-  // The PanResponders are created once and read the latest props through this ref.
+const LayerBox = memo(function LayerBox(props: BoxProps) {
+  const { overlay, image, canvasW, canvasH, selected, onToggleLock } = props;
+  const { id } = overlay;
+  const [draft, setDraft] = useState<LayerLayout | null>(null);
   // Created once; the responders read the latest props from ctx, updated after each render.
   const [drag] = useState(() => {
-    const ctx: DragCtx = { props, start: { x: 0, y: 0, scale: 1, wPx: 1, widthFrac: 1 } };
+    const ctx: DragCtx = { props, start: null, draft: null, setDraft };
     return {
       setProps: (p: BoxProps) => {
         ctx.props = p;
@@ -183,36 +220,80 @@ function LayerBox(props: BoxProps) {
     drag.setProps(props);
   });
   const { move, resize } = drag;
+  const rect = rectOf(props, draft ?? overlay.layout);
+  const uri = image?.uri ?? null;
+  const boxW = rect.w * canvasW;
+  const boxH = rect.h * canvasH;
 
   return (
     <View
       {...move.panHandlers}
       testID={`editor-layer-${id}`}
+      accessibilityLabel={overlay.name}
       style={[
         styles.layer,
         {
-          left: rect.x * canvas.w,
-          top: rect.y * canvas.h,
-          width: rect.w * canvas.w,
-          height: rect.h * canvas.h,
-          opacity: layout.visible ? 1 : 0.4,
+          left: rect.x * canvasW,
+          top: rect.y * canvasH,
+          width: boxW,
+          height: boxH,
+          opacity: overlay.visible ? 1 : 0.45,
         },
-        selected && styles.layerSelected,
+        overlay.locked ? styles.locked : null,
       ]}
     >
       {uri ? (
-        id === 'ticker' ? (
-          <TickerTiles uri={uri} image={image} boxW={rect.w * canvas.w} boxH={rect.h * canvas.h} />
+        overlay.kind === 'ticker' ? (
+          <TickerTiles uri={uri} image={image} boxW={boxW} boxH={boxH} />
         ) : (
           <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="stretch" />
         )
       ) : (
-        <Text style={styles.placeholder}>{LAYER_LABELS[id]}</Text>
+        <Text style={styles.placeholder}>{overlay.name}</Text>
       )}
-      {!layout.visible && selected ? <Text style={styles.hiddenTag}>hidden</Text> : null}
+      {selected ? <RainbowBorder /> : null}
       {selected ? (
-        <View {...resize.panHandlers} style={styles.handle} testID={`editor-handle-${id}`} />
+        <Pressable
+          onPress={() => onToggleLock(id)}
+          style={styles.lockBadge}
+          accessibilityLabel={overlay.locked ? 'Unlock position' : 'Lock position'}
+          testID={`editor-lock-${id}`}
+        >
+          <Ionicons
+            name={overlay.locked ? 'lock-closed' : 'lock-open-outline'}
+            size={16}
+            color="#111"
+          />
+        </Pressable>
       ) : null}
+      {!overlay.visible && selected ? <Text style={styles.hiddenTag}>hidden</Text> : null}
+      {selected && !overlay.locked ? (
+        <View {...resize.panHandlers} style={styles.handle} testID={`editor-handle-${id}`}>
+          <Ionicons name="resize" size={18} color={colors.teal} />
+        </View>
+      ) : null}
+    </View>
+  );
+});
+
+const RAINBOW_SEGMENTS = 14;
+const RAINBOW = Array.from(
+  { length: RAINBOW_SEGMENTS * 4 },
+  (_, i) => `hsl(${Math.round((i * 360) / (RAINBOW_SEGMENTS * 4) + 140) % 360}, 100%, 55%)`,
+);
+
+/** Selection frame: a colour-wheel gradient running around the layer. */
+function RainbowBorder() {
+  const edge = (from: number) =>
+    RAINBOW.slice(from * RAINBOW_SEGMENTS, (from + 1) * RAINBOW_SEGMENTS).map((c) => (
+      <View key={c} style={{ flex: 1, backgroundColor: c }} />
+    ));
+  return (
+    <View pointerEvents="none" style={styles.rainbow}>
+      <View style={[styles.edgeH, { top: 0 }]}>{edge(0)}</View>
+      <View style={[styles.edgeV, { right: 0 }]}>{edge(1)}</View>
+      <View style={[styles.edgeH, { bottom: 0, flexDirection: 'row-reverse' }]}>{edge(2)}</View>
+      <View style={[styles.edgeV, { left: 0, flexDirection: 'column-reverse' }]}>{edge(3)}</View>
     </View>
   );
 }
@@ -245,20 +326,21 @@ function TickerTiles({
   );
 }
 
-function PitchBackground({ portrait }: { portrait: boolean }) {
+function Grid({ cols, rows }: { cols: number; rows: number }) {
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#2D6A36' }]} />
-      {portrait ? <View style={styles.halfLineH} /> : <View style={styles.halfLineV} />}
-      <View style={styles.centreCircle} />
+      {Array.from({ length: cols - 1 }, (_, i) => (
+        <View key={`c${i}`} style={[styles.gridV, { left: `${((i + 1) * 100) / cols}%` }]} />
+      ))}
+      {Array.from({ length: rows - 1 }, (_, i) => (
+        <View key={`r${i}`} style={[styles.gridH, { top: `${((i + 1) * 100) / rows}%` }]} />
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  canvas: { backgroundColor: '#000', overflow: 'hidden', borderRadius: 8 },
-  landscape: { width: '100%', aspectRatio: 16 / 9 },
-  portrait: { height: 560, aspectRatio: 9 / 16, alignSelf: 'center' },
+  canvas: { backgroundColor: '#1C1C1E', overflow: 'visible' },
   safeArea: {
     position: 'absolute',
     left: `${SAFE_MARGIN * 100}%`,
@@ -267,38 +349,38 @@ const styles = StyleSheet.create({
     bottom: `${SAFE_MARGIN * 100}%`,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: 'rgba(255,255,255,0.35)',
+    borderColor: 'rgba(255,255,255,0.12)',
   },
-  halfLineV: {
+  gridV: {
     position: 'absolute',
-    left: '50%',
     top: 0,
     bottom: 0,
-    width: 2,
-    backgroundColor: 'rgba(255,255,255,0.35)',
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255,255,255,0.10)',
   },
-  halfLineH: {
+  gridH: {
     position: 'absolute',
-    top: '50%',
     left: 0,
     right: 0,
-    height: 2,
-    backgroundColor: 'rgba(255,255,255,0.35)',
-  },
-  centreCircle: {
-    position: 'absolute',
-    left: '50%',
-    top: '50%',
-    width: 120,
-    height: 120,
-    marginLeft: -60,
-    marginTop: -60,
-    borderRadius: 60,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.35)',
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255,255,255,0.10)',
   },
   layer: { position: 'absolute', cursor: 'move' } as object,
-  layerSelected: { outlineWidth: 2, outlineColor: colors.warn, outlineStyle: 'solid' } as object,
+  locked: { cursor: 'default' } as object,
+  rainbow: { position: 'absolute', left: -3, right: -3, top: -3, bottom: -3 },
+  edgeH: { position: 'absolute', left: 0, right: 0, height: 3, flexDirection: 'row' },
+  edgeV: { position: 'absolute', top: 0, bottom: 0, width: 3, flexDirection: 'column' },
+  lockBadge: {
+    position: 'absolute',
+    left: -14,
+    top: -14,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(235,235,235,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   tickerClip: { flex: 1, overflow: 'hidden', flexDirection: 'row' },
   placeholder: {
     flex: 1,
@@ -312,22 +394,24 @@ const styles = StyleSheet.create({
   },
   hiddenTag: {
     position: 'absolute',
-    top: -18,
-    left: 0,
+    top: -22,
+    left: 20,
     color: colors.warn,
     fontSize: 11,
     fontWeight: '700',
   },
   handle: {
     position: 'absolute',
-    right: -11,
-    bottom: -11,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.warn,
+    right: -15,
+    bottom: -15,
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#fff',
     borderWidth: 2,
-    borderColor: '#fff',
+    borderColor: colors.teal,
+    alignItems: 'center',
+    justifyContent: 'center',
     cursor: 'nwse-resize',
   } as object,
   guideV: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#22D3EE' },

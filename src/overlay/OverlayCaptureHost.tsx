@@ -2,68 +2,222 @@ import { useMemo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useNow } from '../hooks/useNow';
-import { elapsedMs, formatClock } from '../match/clock';
+import { elapsedMs, formatClock, type ClockDisplay, type Period } from '../match/clock';
 import { useMatchStore } from '../store/matchStore';
-import { useActivePreset } from '../store/presetStore';
-import type { LayerId } from './types';
+import { useOverlayStore } from '../store/overlayStore';
+import { HtmlRendererHost } from './html/HtmlRendererHost';
+import { fillTemplate, matchVars, overlayDocument, type MatchVars } from './html/variables';
+import type { MatchSetup, Overlay } from './types';
+import { useHtmlCapture } from './useHtmlCapture';
 import { useLayerCapture } from './useLayerCapture';
 import { ScoreboardView } from './views/ScoreboardView';
-import { BannerView, LogoView, PosterView, TickerView } from './views/SimpleLayerViews';
+import { BannerView, ImageView, TickerView } from './views/SimpleLayerViews';
+
+type Live = {
+  setup: MatchSetup;
+  homeScore: number;
+  awayScore: number;
+  period: Period;
+  addedMin: number;
+  clock: ClockDisplay;
+  vars: MatchVars;
+};
 
 /**
- * Mounted once at the app root. Renders every overlay layer off-screen at its real output pixel
- * size and captures each one to a transparent PNG when its content changes. The PNGs go to
+ * Mounted once at the app root. Renders every overlay in the library off-screen at its real output
+ * pixel size and captures each to a transparent PNG when its content changes (RN views with
+ * view-shot / html2canvas, HTML overlays with the shared HTML renderer). The PNGs go to
  * overlayImageStore, and useEngineOverlaySync pushes them into the engine.
  */
 export function OverlayCaptureHost() {
-  const preset = useActivePreset();
-  const { homeScore, awayScore, period, clock, addedMin } = useMatchStore();
+  const overlays = useOverlayStore((s) => s.overlays);
+  const setup = useMatchStore((s) => s.setup);
+  const homeScore = useMatchStore((s) => s.homeScore);
+  const awayScore = useMatchStore((s) => s.awayScore);
+  const period = useMatchStore((s) => s.period);
+  const clockState = useMatchStore((s) => s.clock);
+  const addedMin = useMatchStore((s) => s.addedMin);
 
-  // Tick 4×/s while the clock runs; the scoreboard only re-captures when the text changes.
-  const now = useNow(clock.running ? 250 : null);
-  const display = formatClock(period, elapsedMs(clock, now), preset.scoreboard.halfLengthMin);
+  // Tick 4×/s while the clock runs; overlays only re-capture when their text changes.
+  const now = useNow(clockState.running ? 250 : null);
+  const display = formatClock(period, elapsedMs(clockState, now), setup.halfLengthMin);
+  const { main, extra } = display;
 
-  const scoreboardKey = useMemo(
-    () => ({
-      sb: preset.scoreboard,
+  const live = useMemo<Live>(() => {
+    const clock = { main, extra };
+    return {
+      setup,
       homeScore,
       awayScore,
       period,
       addedMin,
-      main: display.main,
-      extra: display.extra,
-    }),
-    [preset.scoreboard, homeScore, awayScore, period, addedMin, display.main, display.extra],
-  );
+      clock,
+      vars: matchVars({ setup, homeScore, awayScore, period, clock, addedMin }),
+    };
+  }, [setup, homeScore, awayScore, period, addedMin, main, extra]);
 
   return (
-    <View style={styles.host} pointerEvents="none" aria-hidden>
-      <Slot id="scoreboard" content={scoreboardKey}>
-        {(onImageLoad) => (
-          <ScoreboardView
-            config={preset.scoreboard}
-            homeScore={homeScore}
-            awayScore={awayScore}
-            period={period}
-            clock={display}
-            addedMin={addedMin}
-            onImageLoad={onImageLoad}
-          />
+    <>
+      <View style={styles.host} pointerEvents="none" aria-hidden>
+        {overlays.map((o) =>
+          o.kind === 'html' ? (
+            <HtmlSlot
+              key={o.id}
+              id={o.id}
+              html={o.html}
+              width={o.width}
+              height={o.height}
+              vars={live.vars}
+            />
+          ) : (
+            <ViewOverlay key={o.id} overlay={o} live={live} />
+          ),
         )}
-      </Slot>
-      <Slot id="logo" content={preset.logo}>
-        {(onImageLoad) => <LogoView config={preset.logo} onImageLoad={onImageLoad} />}
-      </Slot>
-      <Slot id="banner" content={preset.banner}>
-        {() => <BannerView config={preset.banner} />}
-      </Slot>
-      <Slot id="ticker" content={preset.ticker}>
-        {() => <TickerView config={preset.ticker} />}
-      </Slot>
-      <Slot id="poster" content={preset.poster}>
-        {(onImageLoad) => <PosterView config={preset.poster} onImageLoad={onImageLoad} />}
-      </Slot>
-    </View>
+      </View>
+      <HtmlRendererHost />
+    </>
+  );
+}
+
+function HtmlSlot(props: {
+  id: string;
+  html: string;
+  width: number;
+  height: number;
+  vars: MatchVars;
+}) {
+  const { id, html, width, height, vars } = props;
+  // A string: unchanged text (e.g. the clock ticked but the template doesn't show it) re-renders nothing.
+  const doc = useMemo(
+    () => overlayDocument(fillTemplate(html, vars), width, height),
+    [html, vars, width, height],
+  );
+  useHtmlCapture(id, doc, width, height);
+  return null;
+}
+
+function ViewOverlay({
+  overlay,
+  live,
+}: {
+  overlay: Exclude<Overlay, { kind: 'html' }>;
+  live: Live;
+}) {
+  switch (overlay.kind) {
+    case 'scoreboard':
+      return <ScoreboardSlot id={overlay.id} style={overlay.style} live={live} />;
+    case 'image':
+      return (
+        <ImageSlot
+          id={overlay.id}
+          uri={overlay.uri}
+          w={overlay.w}
+          h={overlay.h}
+          opacity={overlay.opacity}
+        />
+      );
+    case 'banner':
+      return (
+        <BannerSlot
+          id={overlay.id}
+          title={overlay.title}
+          subtitle={overlay.subtitle}
+          bgColor={overlay.bgColor}
+          textColor={overlay.textColor}
+        />
+      );
+    case 'ticker':
+      return (
+        <TickerSlot
+          id={overlay.id}
+          text={overlay.text}
+          bgColor={overlay.bgColor}
+          textColor={overlay.textColor}
+        />
+      );
+  }
+}
+
+function ScoreboardSlot({
+  id,
+  style,
+  live,
+}: {
+  id: string;
+  style: 'compact' | 'centered';
+  live: Live;
+}) {
+  const config = useMemo(() => ({ ...live.setup, style }), [live.setup, style]);
+  const content = useMemo(
+    () => ({
+      config,
+      h: live.homeScore,
+      a: live.awayScore,
+      p: live.period,
+      m: live.addedMin,
+      c: live.clock,
+    }),
+    [config, live.homeScore, live.awayScore, live.period, live.addedMin, live.clock],
+  );
+  return (
+    <Slot id={id} content={content}>
+      {(onImageLoad) => (
+        <ScoreboardView
+          config={config}
+          homeScore={live.homeScore}
+          awayScore={live.awayScore}
+          period={live.period}
+          clock={live.clock}
+          addedMin={live.addedMin}
+          onImageLoad={onImageLoad}
+        />
+      )}
+    </Slot>
+  );
+}
+
+function ImageSlot(props: {
+  id: string;
+  uri: string | null;
+  w: number;
+  h: number;
+  opacity: number;
+}) {
+  const { id, uri, w, h, opacity } = props;
+  const config = useMemo(() => ({ uri, w, h, opacity }), [uri, w, h, opacity]);
+  return (
+    <Slot id={id} content={config}>
+      {(onImageLoad) => <ImageView config={config} onImageLoad={onImageLoad} />}
+    </Slot>
+  );
+}
+
+function BannerSlot(props: {
+  id: string;
+  title: string;
+  subtitle: string;
+  bgColor: string;
+  textColor: string;
+}) {
+  const { id, title, subtitle, bgColor, textColor } = props;
+  const config = useMemo(
+    () => ({ title, subtitle, bgColor, textColor }),
+    [title, subtitle, bgColor, textColor],
+  );
+  return (
+    <Slot id={id} content={config}>
+      {() => <BannerView config={config} />}
+    </Slot>
+  );
+}
+
+function TickerSlot(props: { id: string; text: string; bgColor: string; textColor: string }) {
+  const { id, text, bgColor, textColor } = props;
+  const config = useMemo(() => ({ text, bgColor, textColor }), [text, bgColor, textColor]);
+  return (
+    <Slot id={id} content={config}>
+      {() => <TickerView config={config} />}
+    </Slot>
   );
 }
 
@@ -72,7 +226,7 @@ function Slot({
   content,
   children,
 }: {
-  id: LayerId;
+  id: string;
   content: unknown;
   children: (onImageLoad: () => void) => ReactNode;
 }) {

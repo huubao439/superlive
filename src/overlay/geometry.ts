@@ -1,4 +1,4 @@
-import type { LayerId, LayerLayout } from './types';
+import type { LayerLayout, Overlay } from './types';
 
 export type Orientation = 'landscape' | 'portrait';
 export type Size = { w: number; h: number };
@@ -21,14 +21,21 @@ export const SNAP_THRESHOLD = 0.015;
 export const MIN_SCALE = 0.2;
 export const MAX_SCALE = 4;
 
-/** Used before a layer's first capture exists (natural PNG size on a 1080p frame). */
-export const ESTIMATED_SIZE: Record<LayerId, Size> = {
-  scoreboard: { w: 640, h: 108 },
-  logo: { w: 240, h: 240 },
-  banner: { w: 1100, h: 150 },
-  ticker: { w: 1400, h: 56 },
-  poster: { w: 1920, h: 1080 },
-};
+/** An overlay's natural PNG size on a 1080p frame, used before its first capture exists. */
+export function estimatedSize(o: Overlay): Size {
+  switch (o.kind) {
+    case 'scoreboard':
+      return o.style === 'centered' ? { w: 1000, h: 150 } : { w: 640, h: 108 };
+    case 'html':
+      return { w: o.width, h: o.height };
+    case 'image':
+      return { w: o.w, h: o.h };
+    case 'banner':
+      return { w: 1100, h: 150 };
+    case 'ticker':
+      return { w: 1400, h: 56 };
+  }
+}
 
 export function layerRect(layout: LayerLayout, natural: Size, orientation: Orientation): Rect {
   const frame = FRAME[orientation];

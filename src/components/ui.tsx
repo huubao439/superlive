@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import {
   Pressable,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   View,
@@ -11,7 +10,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { colors, spacing, SWATCHES } from '../theme';
+import { colors, radius, spacing, SWATCHES } from '../theme';
+import { RedSwitch } from './kit';
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'ok';
 
@@ -174,7 +174,7 @@ export function ToggleRow({
   return (
     <View style={styles.stepperRow}>
       <Text style={styles.toggleLabel}>{label}</Text>
-      <Switch value={value} onValueChange={onChange} testID={testID} />
+      <RedSwitch value={value} onChange={onChange} testID={testID} label={label} />
     </View>
   );
 }
@@ -221,7 +221,7 @@ export function ColorPicker({
 
 export const styles = StyleSheet.create({
   button: {
-    borderRadius: 10,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 14,
@@ -238,11 +238,11 @@ export const styles = StyleSheet.create({
   txt_xl: { fontSize: 24 },
 
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: 12,
+    backgroundColor: colors.bg,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.md,
+    padding: spacing.lg,
     gap: spacing.sm,
   },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -260,31 +260,32 @@ export const styles = StyleSheet.create({
     minHeight: 40,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: colors.bg,
+    borderRadius: 12,
+    backgroundColor: colors.fill,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.fill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  segmentActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   segmentText: { color: colors.textMuted, fontWeight: '700', fontSize: 14 },
   segmentTextActive: { color: '#fff' },
   segmentHint: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
 
-  field: { gap: 4 },
-  fieldLabel: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
+  field: { gap: spacing.sm },
+  fieldLabel: { color: colors.text, fontSize: 16 },
   fieldError: { color: colors.accent, fontSize: 12 },
   fieldHint: { color: colors.textMuted, fontSize: 12 },
   input: {
-    backgroundColor: colors.bg,
+    backgroundColor: colors.fill,
     color: colors.text,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    minHeight: 44,
-    fontSize: 16,
+    borderColor: colors.fill,
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    minHeight: 56,
+    fontSize: 18,
   },
 
   stepperRow: {
@@ -302,7 +303,7 @@ export const styles = StyleSheet.create({
     minWidth: 56,
     textAlign: 'center',
   },
-  toggleLabel: { color: colors.text, fontSize: 16 },
+  toggleLabel: { color: colors.text, fontSize: 18, flexShrink: 1 },
 
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
   swatch: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: colors.border },

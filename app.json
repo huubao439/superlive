@@ -63,6 +63,9 @@
       "google": {
         "iosClientId": "",
         "webClientId": ""
+      },
+      "facebook": {
+        "appId": ""
       }
     }
   }

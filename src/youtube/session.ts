@@ -1,6 +1,6 @@
-import { watchUrl, YouTubeError, type Privacy, type YouTubeApi } from './api';
+import { watchUrl, YouTubeError, type Privacy, type YouTubeApi, type YouTubeEvent } from './api';
 
-/** A broadcast created for one Go Live, with where to send the video. */
+/** An event ready to stream to, with where to send the video. */
 export type YouTubeLive = {
   broadcastId: string;
   streamId: string;
@@ -10,34 +10,49 @@ export type YouTubeLive = {
   title: string;
 };
 
-/**
- * liveBroadcasts.insert → liveStreams.insert → liveBroadcasts.bind.
- * If anything after the broadcast fails, the half-made broadcast is deleted again.
- */
-export async function createYouTubeLive(
+/** A new event (broadcast) on the channel. Starts now unless a later start time is given. */
+export async function createYouTubeEvent(
   api: YouTubeApi,
-  opts: { title: string; privacy: Privacy; now?: Date },
-): Promise<YouTubeLive> {
-  const broadcast = await api.insertBroadcast({
+  opts: {
+    title: string;
+    description?: string;
+    privacy: Privacy;
+    madeForKids?: boolean;
+    /** ISO time; omitted = now. */
+    scheduledStartTime?: string;
+    now?: Date;
+  },
+): Promise<YouTubeEvent> {
+  return api.insertBroadcast({
     title: opts.title,
+    description: opts.description,
     privacy: opts.privacy,
-    scheduledStartTime: (opts.now ?? new Date()).toISOString(),
+    madeForKids: opts.madeForKids,
+    scheduledStartTime: opts.scheduledStartTime ?? (opts.now ?? new Date()).toISOString(),
   });
-  try {
-    const stream = await api.insertStream({ title: opts.title });
-    await api.bind(broadcast.id, stream.id);
-    return {
-      broadcastId: broadcast.id,
-      streamId: stream.id,
-      rtmpUrl: stream.rtmpUrl,
-      streamKey: stream.streamKey,
-      watchUrl: watchUrl(broadcast.id),
-      title: opts.title,
-    };
-  } catch (e) {
-    await api.deleteBroadcast(broadcast.id).catch(() => undefined);
-    throw e;
+}
+
+/**
+ * Gets an event ready to receive video: reuses the stream already bound to it (events created in
+ * YouTube Studio have one) or creates a stream and binds it.
+ */
+export async function prepareYouTubeEvent(
+  api: YouTubeApi,
+  event: Pick<YouTubeEvent, 'id' | 'title' | 'boundStreamId'>,
+): Promise<YouTubeLive> {
+  let stream = event.boundStreamId ? await api.getStreamIngest(event.boundStreamId) : null;
+  if (!stream) {
+    stream = await api.insertStream({ title: event.title });
+    await api.bind(event.id, stream.id);
   }
+  return {
+    broadcastId: event.id,
+    streamId: stream.id,
+    rtmpUrl: stream.rtmpUrl,
+    streamKey: stream.streamKey,
+    watchUrl: watchUrl(event.id),
+    title: event.title,
+  };
 }
 
 const isLive = (s: string | undefined) => s === 'live' || s === 'liveStarting';
@@ -76,7 +91,11 @@ export async function ensureYouTubeLive(
         await api.transition(live.broadcastId, 'live');
         return 'live';
       } catch (e) {
-        if (!ignorable(e)) throw e;
+        // Events made in YouTube Studio may have the monitor stream on: they must pass through
+        // `testing` first; the next poll then goes live.
+        if (e instanceof YouTubeError && e.reason === 'invalidTransition' && life === 'ready') {
+          await api.transition(live.broadcastId, 'testing').catch(() => undefined);
+        } else if (!ignorable(e)) throw e;
       }
     }
     await sleep(intervalMs);
@@ -85,19 +104,15 @@ export async function ensureYouTubeLive(
 }
 
 /**
- * Ends the broadcast: `complete` if it went live (the recording stays on the channel), deleted
- * if it never did (so no empty "upcoming" broadcast is left behind).
+ * Ends the broadcast: `complete` if it went live (the recording stays on the channel). An event
+ * that never went live is left as it is (still upcoming), so it can be used again.
  */
 export async function endYouTubeLive(
   api: YouTubeApi,
   live: Pick<YouTubeLive, 'broadcastId' | 'streamId'>,
-): Promise<'completed' | 'deleted'> {
+): Promise<'completed' | 'notLive'> {
   const life = await api.getBroadcastStatus(live.broadcastId);
-  if (life === 'created' || life === 'ready' || life === undefined) {
-    await api.deleteBroadcast(live.broadcastId).catch(() => undefined);
-    await api.deleteStream(live.streamId).catch(() => undefined);
-    return 'deleted';
-  }
+  if (life === 'created' || life === 'ready' || life === undefined) return 'notLive';
   if (life !== 'complete' && life !== 'revoked') {
     try {
       await api.transition(live.broadcastId, 'complete');

@@ -22,6 +22,62 @@ export type LifeCycleStatus =
 
 export type StreamStatus = 'created' | 'ready' | 'active' | 'inactive' | 'error';
 
+/** A broadcast ("event") on the channel, as listed in the app. */
+export type YouTubeEvent = {
+  id: string;
+  title: string;
+  description: string;
+  scheduledStartTime?: string;
+  privacy: Privacy;
+  lifeCycleStatus: LifeCycleStatus;
+  thumbnailUrl?: string;
+  boundStreamId?: string;
+};
+
+type RawBroadcast = {
+  id: string;
+  snippet?: {
+    title?: string;
+    description?: string;
+    scheduledStartTime?: string;
+    thumbnails?: { medium?: { url?: string }; default?: { url?: string } };
+  };
+  status?: { privacyStatus?: Privacy; lifeCycleStatus?: LifeCycleStatus };
+  contentDetails?: { boundStreamId?: string };
+};
+
+function toEvent(b: RawBroadcast): YouTubeEvent {
+  return {
+    id: b.id,
+    title: b.snippet?.title ?? '(untitled)',
+    description: b.snippet?.description ?? '',
+    scheduledStartTime: b.snippet?.scheduledStartTime,
+    privacy: b.status?.privacyStatus ?? 'private',
+    lifeCycleStatus: b.status?.lifeCycleStatus ?? 'created',
+    thumbnailUrl: b.snippet?.thumbnails?.medium?.url ?? b.snippet?.thumbnails?.default?.url,
+    boundStreamId: b.contentDetails?.boundStreamId,
+  };
+}
+
+type RawStream = {
+  id: string;
+  cdn?: {
+    ingestionInfo?: {
+      ingestionAddress?: string;
+      rtmpsIngestionAddress?: string;
+      streamName?: string;
+    };
+  };
+  status?: { streamStatus?: StreamStatus };
+};
+
+function toIngest(r: RawStream): CreatedStream | null {
+  const info = r.cdn?.ingestionInfo;
+  const rtmpUrl = info?.rtmpsIngestionAddress || info?.ingestionAddress;
+  if (!rtmpUrl || !info?.streamName) return null;
+  return { id: r.id, rtmpUrl, streamKey: info.streamName };
+}
+
 export class YouTubeError extends Error {
   constructor(
     readonly status: number,
@@ -52,6 +108,8 @@ export function friendlyYouTubeError(
     case 'rateLimitExceeded':
     case 'quotaExceeded':
       return 'YouTube API limit reached. Wait a few minutes (the daily quota resets at midnight Pacific time).';
+    case 'invalidScheduledStartTime':
+      return 'The start time must be in the future.';
     case 'concurrentBroadcastsExceedLimit':
       return 'Another broadcast is already live on this channel. End it in YouTube Studio first.';
   }
@@ -119,16 +177,25 @@ export function createYouTubeApi(
      */
     async insertBroadcast(opts: {
       title: string;
+      description?: string;
       privacy: Privacy;
       scheduledStartTime: string;
-    }): Promise<{ id: string }> {
-      return request<{ id: string }>(
+      madeForKids?: boolean;
+    }): Promise<YouTubeEvent> {
+      const r = await request<RawBroadcast>(
         'POST',
         'liveBroadcasts',
         { part: 'snippet,status,contentDetails' },
         {
-          snippet: { title: opts.title.slice(0, 100), scheduledStartTime: opts.scheduledStartTime },
-          status: { privacyStatus: opts.privacy, selfDeclaredMadeForKids: false },
+          snippet: {
+            title: opts.title.slice(0, 100),
+            ...(opts.description ? { description: opts.description.slice(0, 5000) } : {}),
+            scheduledStartTime: opts.scheduledStartTime,
+          },
+          status: {
+            privacyStatus: opts.privacy,
+            selfDeclaredMadeForKids: opts.madeForKids ?? false,
+          },
           contentDetails: {
             enableAutoStart: true,
             enableAutoStop: false,
@@ -138,21 +205,76 @@ export function createYouTubeApi(
           },
         },
       );
+      return toEvent(r);
+    },
+
+    /** Upcoming and live broadcasts of the signed-in channel, soonest first. */
+    async listEvents(): Promise<YouTubeEvent[]> {
+      const list = async (broadcastStatus: 'active' | 'upcoming') =>
+        (
+          await request<{ items?: RawBroadcast[] }>('GET', 'liveBroadcasts', {
+            part: 'snippet,status,contentDetails',
+            broadcastStatus,
+            broadcastType: 'all',
+            maxResults: '25',
+          })
+        ).items ?? [];
+      const [active, upcoming] = await Promise.all([list('active'), list('upcoming')]);
+      const events = [...active, ...upcoming].map(toEvent);
+      const seen = new Set<string>();
+      return events
+        .filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)))
+        .sort((a, b) => (a.scheduledStartTime ?? '').localeCompare(b.scheduledStartTime ?? ''));
+    },
+
+    async getEvent(broadcastId: string): Promise<YouTubeEvent | null> {
+      const r = await request<{ items?: RawBroadcast[] }>('GET', 'liveBroadcasts', {
+        part: 'snippet,status,contentDetails',
+        id: broadcastId,
+      });
+      const b = r.items?.[0];
+      return b ? toEvent(b) : null;
+    },
+
+    /** Ingest address + key of an existing stream (null if it has none or is gone). */
+    async getStreamIngest(streamId: string): Promise<CreatedStream | null> {
+      const r = await request<{ items?: RawStream[] }>('GET', 'liveStreams', {
+        part: 'cdn,status',
+        id: streamId,
+      });
+      const item = r.items?.[0];
+      return item ? toIngest(item) : null;
+    },
+
+    /** Custom thumbnail (JPEG/PNG under 2 MB; the channel must be verified for custom thumbnails). */
+    async setThumbnail(videoId: string, image: Blob): Promise<void> {
+      const token = await getToken();
+      const res = await fetchImpl(
+        `https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(videoId)}&uploadType=media`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': image.type || 'image/jpeg' },
+          body: image,
+        },
+      );
+      if (!res.ok) {
+        const text = await res.text();
+        const err = text
+          ? (JSON.parse(text) as { error?: { message?: string; errors?: { reason?: string }[] } })
+              .error
+          : undefined;
+        const reason = err?.errors?.[0]?.reason;
+        throw new YouTubeError(
+          res.status,
+          reason,
+          friendlyYouTubeError(res.status, reason, err?.message ?? 'thumbnail upload failed'),
+        );
+      }
     },
 
     /** One stream per broadcast; prefers the RTMPS ingest address. */
     async insertStream(opts: { title: string }): Promise<CreatedStream> {
-      type R = {
-        id: string;
-        cdn?: {
-          ingestionInfo?: {
-            ingestionAddress?: string;
-            rtmpsIngestionAddress?: string;
-            streamName?: string;
-          };
-        };
-      };
-      const r = await request<R>(
+      const r = await request<RawStream>(
         'POST',
         'liveStreams',
         { part: 'snippet,cdn,contentDetails,status' },
@@ -163,12 +285,11 @@ export function createYouTubeApi(
           contentDetails: { isReusable: false },
         },
       );
-      const info = r.cdn?.ingestionInfo;
-      const rtmpUrl = info?.rtmpsIngestionAddress || info?.ingestionAddress;
-      if (!rtmpUrl || !info?.streamName) {
+      const ingest = toIngest(r);
+      if (!ingest) {
         throw new YouTubeError(500, 'noIngestionInfo', 'YouTube did not return an ingest address.');
       }
-      return { id: r.id, rtmpUrl, streamKey: info.streamName };
+      return ingest;
     },
 
     async bind(broadcastId: string, streamId: string): Promise<void> {
@@ -191,7 +312,10 @@ export function createYouTubeApi(
       return r.items?.[0]?.status?.streamStatus;
     },
 
-    async transition(broadcastId: string, broadcastStatus: 'live' | 'complete'): Promise<void> {
+    async transition(
+      broadcastId: string,
+      broadcastStatus: 'testing' | 'live' | 'complete',
+    ): Promise<void> {
       await request('POST', 'liveBroadcasts/transition', {
         id: broadcastId,
         broadcastStatus,

@@ -1,0 +1,175 @@
+import { useState } from 'react';
+import { Linking, Share, StyleSheet, Text, View } from 'react-native';
+
+import { Button } from '../../components/ui';
+import {
+  canRetryFacebookLive,
+  endFacebookBroadcast,
+  retryFacebookLive,
+} from '../../facebook/controller';
+import { confirm } from '../../lib/confirm';
+import { useFacebookStore } from '../../store/facebookStore';
+import { useYouTubeStore } from '../../store/youtubeStore';
+import { spacing } from '../../theme';
+import {
+  canRetryYouTubeStream,
+  endYouTubeBroadcast,
+  retryYouTubeStream,
+} from '../../youtube/controller';
+
+const PHASE = {
+  starting: 'Starting…',
+  live: '● Live',
+  waiting: 'Not live yet',
+  ending: 'Ending…',
+} as const;
+
+/**
+ * The platform side of the stream (YouTube event / Facebook live video): whether it is live yet,
+ * the link to share and, after a failed stream, Retry on the same event or End it.
+ */
+export function BroadcastBanner({
+  streamActive,
+  compact,
+}: {
+  streamActive: boolean;
+  compact?: boolean;
+}) {
+  const yt = useYouTubeStore((s) => s.current);
+  const fb = useFacebookStore((s) => s.current);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const current = yt
+    ? {
+        platform: 'YouTube',
+        title: yt.title,
+        url: yt.watchUrl,
+        phase: yt.phase,
+        message: yt.message,
+        retry: retryYouTubeStream,
+        canRetry: canRetryYouTubeStream(),
+        end: endYouTubeBroadcast,
+      }
+    : fb
+      ? {
+          platform: 'Facebook',
+          title: fb.title,
+          url: fb.permalinkUrl,
+          phase: fb.phase,
+          message: fb.message,
+          retry: retryFacebookLive,
+          canRetry: canRetryFacebookLive(),
+          end: endFacebookBroadcast,
+        }
+      : null;
+  if (!current) return null;
+
+  const run = async (fn: () => Promise<void>) => {
+    setError(null);
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onEnd = async () => {
+    if (
+      await confirm(
+        `End the ${current.platform} broadcast?`,
+        'Viewers see that the stream has ended.',
+        'End broadcast',
+      )
+    ) {
+      await run(current.end);
+    }
+  };
+
+  const failed = !streamActive && current.phase !== 'ending';
+  const label = failed
+    ? `${current.platform}: stream stopped, broadcast still open`
+    : `${current.platform}: ${PHASE[current.phase]}`;
+
+  return (
+    <View
+      style={[
+        styles.box,
+        current.phase === 'live' && !failed && styles.live,
+        failed && styles.failed,
+      ]}
+      testID="broadcast-banner"
+    >
+      <Text style={styles.label} testID="broadcast-phase">
+        {label}
+      </Text>
+      {!compact || failed ? (
+        <>
+          {current.url ? (
+            <Text
+              style={styles.url}
+              numberOfLines={1}
+              onPress={() => void Linking.openURL(current.url!)}
+            >
+              {current.url}
+            </Text>
+          ) : null}
+          {current.message ? <Text style={styles.message}>{current.message}</Text> : null}
+          {error ? <Text style={styles.message}>{error}</Text> : null}
+          <View style={styles.row}>
+            {current.url ? (
+              <Button
+                label="Share link"
+                size="sm"
+                onPress={() =>
+                  void Share.share({
+                    message: `${current.title}\n${current.url}`,
+                    url: current.url,
+                  }).catch(() => undefined)
+                }
+              />
+            ) : null}
+            {failed && current.canRetry ? (
+              <Button
+                label="Retry stream"
+                size="sm"
+                variant="ok"
+                disabled={busy}
+                onPress={() => void run(current.retry)}
+                testID="broadcast-retry"
+              />
+            ) : null}
+            {failed ? (
+              <Button
+                label="End broadcast"
+                size="sm"
+                variant="danger"
+                disabled={busy}
+                onPress={() => void onEnd()}
+                testID="broadcast-end"
+              />
+            ) : null}
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: {
+    backgroundColor: 'rgba(22,33,58,0.92)',
+    borderRadius: 10,
+    padding: spacing.sm,
+    gap: 4,
+    maxWidth: 460,
+  },
+  live: { backgroundColor: 'rgba(47,191,113,0.9)' },
+  failed: { backgroundColor: 'rgba(139,30,43,0.95)' },
+  label: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  url: { color: '#fff', textDecorationLine: 'underline', fontSize: 13 },
+  message: { color: '#fff', fontSize: 13 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+});

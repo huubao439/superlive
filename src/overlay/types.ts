@@ -1,17 +1,7 @@
-/** Overlay preset data model. Presets are persisted as JSON (see presetStore). */
-
-export type LayerId = 'scoreboard' | 'logo' | 'banner' | 'ticker' | 'poster';
-
-/** Bottom to top. The poster covers everything when shown. */
-export const LAYER_IDS: readonly LayerId[] = ['banner', 'ticker', 'scoreboard', 'logo', 'poster'];
-
-export const LAYER_LABELS: Record<LayerId, string> = {
-  scoreboard: 'Scoreboard',
-  logo: 'Logo',
-  banner: 'Banner',
-  ticker: 'Ticker',
-  poster: 'Poster',
-};
+/**
+ * Overlay library data model. The library is an ordered list (bottom to top) persisted by
+ * overlayStore; each overlay is shown or hidden live from the Live screen.
+ */
 
 export type Team = {
   name: string;
@@ -21,10 +11,8 @@ export type Team = {
   logoUri: string | null;
 };
 
-export type ScoreboardStyle = 'compact' | 'centered';
-
-export type ScoreboardConfig = {
-  style: ScoreboardStyle;
+/** Teams and match settings, shared by every scoreboard and HTML overlay (matchStore). */
+export type MatchSetup = {
   /** Optional line above the scoreboard; empty string hides it. */
   tournament: string;
   halfLengthMin: number;
@@ -32,16 +20,73 @@ export type ScoreboardConfig = {
   away: Team;
 };
 
-export type LogoConfig = { uri: string | null; opacity: number };
+export type ScoreboardStyle = 'compact' | 'centered';
 
-export type BannerConfig = {
+/**
+ * Where an overlay sits in the output frame. x/y are the top-left corner as fractions (0..1);
+ * scale multiplies the overlay's natural pixel size (its PNG size on a 1080p frame).
+ */
+export type LayerLayout = {
+  x: number;
+  y: number;
+  scale: number;
+  /** Ticker only: box width as a fraction of the frame (the strip scrolls inside it). */
+  widthFrac?: number;
+};
+
+export type OverlayKind = 'scoreboard' | 'html' | 'image' | 'banner' | 'ticker';
+
+export const KIND_LABELS: Record<OverlayKind, string> = {
+  scoreboard: 'Scoreboard',
+  html: 'HTML',
+  image: 'Image',
+  banner: 'Banner',
+  ticker: 'Ticker',
+};
+
+type OverlayBase = {
+  id: string;
+  name: string;
+  /** Shown on the stream right now. */
+  visible: boolean;
+  /** Locked overlays can't be dragged in the editor. */
+  locked: boolean;
+  layout: LayerLayout;
+  updatedAt: number;
+};
+
+export type ScoreboardOverlay = OverlayBase & { kind: 'scoreboard'; style: ScoreboardStyle };
+
+/**
+ * Your own HTML + CSS, rendered at width×height px (1080p frame pixels) on a transparent
+ * background. {{placeholders}} are filled with live match data (see html/variables.ts).
+ */
+export type HtmlOverlay = OverlayBase & {
+  kind: 'html';
+  html: string;
+  width: number;
+  height: number;
+};
+
+/** A picture (logo, lineup, sponsor card). w/h is its natural size in frame pixels. */
+export type ImageOverlay = OverlayBase & {
+  kind: 'image';
+  uri: string | null;
+  w: number;
+  h: number;
+  opacity: number;
+};
+
+export type BannerOverlay = OverlayBase & {
+  kind: 'banner';
   title: string;
   subtitle: string;
   bgColor: string;
   textColor: string;
 };
 
-export type TickerConfig = {
+export type TickerOverlay = OverlayBase & {
+  kind: 'ticker';
   text: string;
   bgColor: string;
   textColor: string;
@@ -49,29 +94,17 @@ export type TickerConfig = {
   speed: number;
 };
 
-export type PosterConfig = { uri: string | null; caption: string };
+export type Overlay =
+  ScoreboardOverlay | HtmlOverlay | ImageOverlay | BannerOverlay | TickerOverlay;
 
-/**
- * Where a layer sits in the output frame. x/y are the top-left corner as fractions (0..1);
- * scale multiplies the layer's natural pixel size (its captured PNG size on a 1080p frame).
- */
-export type LayerLayout = {
-  x: number;
-  y: number;
-  scale: number;
-  visible: boolean;
-  /** Ticker only: box width as a fraction of the frame (the strip scrolls inside it). */
-  widthFrac?: number;
-};
+/** Fields an editor may change (not the id or kind). */
+export type OverlayPatch = Partial<
+  Omit<ScoreboardOverlay, 'id' | 'kind'> &
+    Omit<HtmlOverlay, 'id' | 'kind'> &
+    Omit<ImageOverlay, 'id' | 'kind'> &
+    Omit<BannerOverlay, 'id' | 'kind'> &
+    Omit<TickerOverlay, 'id' | 'kind'>
+>;
 
-export type OverlayPreset = {
-  id: string;
-  name: string;
-  updatedAt: number;
-  scoreboard: ScoreboardConfig;
-  logo: LogoConfig;
-  banner: BannerConfig;
-  ticker: TickerConfig;
-  poster: PosterConfig;
-  layout: Record<LayerId, LayerLayout>;
-};
+/** What the built-in scoreboard view draws: the match setup plus the overlay's style. */
+export type ScoreboardConfig = MatchSetup & { style: ScoreboardStyle };

@@ -2,9 +2,6 @@ import { exchangeCodeAsync, ResponseType, useAuthRequest } from 'expo-auth-sessi
 import { useState } from 'react';
 import { Platform } from 'react-native';
 
-import { useDestinationStore } from '../store/destinationStore';
-import { YOUTUBE_ACCOUNT_DESTINATION } from '../store/youtubeStore';
-
 import { loadYouTubeAccount } from './controller';
 import {
   googleClientId,
@@ -77,9 +74,6 @@ export function useYouTubeSignIn() {
         });
       }
       await loadYouTubeAccount();
-      // First sign-in: make the channel the destination unless one is already chosen.
-      const dest = useDestinationStore.getState();
-      if (!dest.selectedId) dest.select(YOUTUBE_ACCOUNT_DESTINATION);
     } catch (e) {
       await clearToken();
       setError(e instanceof Error ? e.message : String(e));

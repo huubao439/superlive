@@ -9,22 +9,18 @@ import {
 
 describe('overlay geometry', () => {
   it('converts natural 1080p pixels and scale into frame fractions', () => {
-    const r = layerRect(
-      { x: 0.1, y: 0.2, scale: 1.5, visible: true },
-      { w: 640, h: 108 },
-      'landscape',
-    );
+    const r = layerRect({ x: 0.1, y: 0.2, scale: 1.5 }, { w: 640, h: 108 }, 'landscape');
     expect(r.x).toBe(0.1);
     expect(r.w).toBeCloseTo((640 * 1.5) / 1920);
     expect(r.h).toBeCloseTo((108 * 1.5) / 1080);
-    const p = layerRect({ x: 0, y: 0, scale: 1, visible: true }, { w: 540, h: 96 }, 'portrait');
+    const p = layerRect({ x: 0, y: 0, scale: 1 }, { w: 540, h: 96 }, 'portrait');
     expect(p.w).toBeCloseTo(0.5);
     expect(p.h).toBeCloseTo(0.05);
   });
 
   it('uses widthFrac for the ticker box', () => {
     const r = layerRect(
-      { x: 0, y: 0.9, scale: 1, visible: true, widthFrac: 0.8 },
+      { x: 0, y: 0.9, scale: 1, widthFrac: 0.8 },
       { w: 3000, h: 54 },
       'landscape',
     );

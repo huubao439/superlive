@@ -4,12 +4,33 @@ export type Call = { method: string; path: string; query: Record<string, string>
 export function fakeYouTube(
   opts: {
     autoStart?: boolean;
+    /** Broadcast must pass through `testing` before `live` (monitor stream on). */
+    monitorStream?: boolean;
     failOn?: { path: string; status: number; reason: string; message?: string };
   } = {},
 ) {
   const calls: Call[] = [];
-  const broadcasts = new Map<string, { life: string; streamId?: string }>();
+  const broadcasts = new Map<
+    string,
+    { life: string; streamId?: string; title: string; start: string; privacy: string }
+  >();
   const streams = new Map<string, { status: string }>();
+  const ingestOf = (id: string) => ({
+    ingestionInfo: {
+      ingestionAddress: 'rtmp://a.rtmp.youtube.com/live2',
+      rtmpsIngestionAddress: 'rtmps://a.rtmps.youtube.com/live2',
+      streamName: `key-${id}`,
+    },
+  });
+  const raw = (id: string) => {
+    const b = broadcasts.get(id)!;
+    return {
+      id,
+      snippet: { title: b.title, scheduledStartTime: b.start },
+      status: { privacyStatus: b.privacy, lifeCycleStatus: b.life },
+      contentDetails: b.streamId ? { boundStreamId: b.streamId } : {},
+    };
+  };
   let n = 0;
 
   const json = (status: number, body: unknown) =>
@@ -48,21 +69,23 @@ export function fakeYouTube(
         });
       case 'POST liveBroadcasts': {
         const id = `b${++n}`;
-        broadcasts.set(id, { life: 'ready' });
-        return json(200, { id });
+        const snippet = (body as { snippet: { title: string; scheduledStartTime: string } })
+          .snippet;
+        const status = (body as { status: { privacyStatus: string } }).status;
+        broadcasts.set(id, {
+          life: 'ready',
+          title: snippet.title,
+          start: snippet.scheduledStartTime,
+          privacy: status.privacyStatus,
+        });
+        return json(200, raw(id));
       }
       case 'POST liveStreams': {
         const id = `s${++n}`;
         streams.set(id, { status: 'ready' });
         return json(200, {
           id,
-          cdn: {
-            ingestionInfo: {
-              ingestionAddress: 'rtmp://a.rtmp.youtube.com/live2',
-              rtmpsIngestionAddress: 'rtmps://a.rtmps.youtube.com/live2',
-              streamName: `key-${id}`,
-            },
-          },
+          cdn: ingestOf(id),
         });
       }
       case 'POST liveBroadcasts/bind': {
@@ -75,12 +98,26 @@ export function fakeYouTube(
         return json(200, { id: query.id });
       }
       case 'GET liveBroadcasts': {
+        if (query.broadcastStatus) {
+          const want =
+            query.broadcastStatus === 'active'
+              ? ['live', 'liveStarting', 'testing']
+              : ['created', 'ready'];
+          const ids = [...broadcasts.keys()].filter((id) =>
+            want.includes(broadcasts.get(id)!.life),
+          );
+          return json(200, { items: ids.map(raw) });
+        }
         const b = broadcasts.get(query.id ?? '');
-        return json(200, { items: b ? [{ status: { lifeCycleStatus: b.life } }] : [] });
+        return json(200, { items: b ? [raw(query.id!)] : [] });
       }
       case 'GET liveStreams': {
         const s = streams.get(query.id ?? '');
-        return json(200, { items: s ? [{ status: { streamStatus: s.status } }] : [] });
+        return json(200, {
+          items: s
+            ? [{ id: query.id, cdn: ingestOf(query.id!), status: { streamStatus: s.status } }]
+            : [],
+        });
       }
       case 'POST liveBroadcasts/transition': {
         const b = broadcasts.get(query.id ?? '');
@@ -91,6 +128,11 @@ export function fakeYouTube(
         if (b.life === query.broadcastStatus) {
           return json(403, {
             error: { message: 'redundant', errors: [{ reason: 'redundantTransition' }] },
+          });
+        }
+        if (opts.monitorStream && b.life === 'ready' && query.broadcastStatus === 'live') {
+          return json(403, {
+            error: { message: 'invalid', errors: [{ reason: 'invalidTransition' }] },
           });
         }
         b.life = query.broadcastStatus ?? b.life;

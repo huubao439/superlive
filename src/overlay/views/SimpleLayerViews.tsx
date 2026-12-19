@@ -1,28 +1,10 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
 
-import type { BannerConfig, LogoConfig, PosterConfig, TickerConfig } from '../types';
+import type { BannerOverlay, ImageOverlay, TickerOverlay } from '../types';
 
-/** Logo / watermark: a 240×240 box, image contained, opacity baked into the PNG. */
-export function LogoView({
-  config,
-  onImageLoad,
-}: {
-  config: LogoConfig;
-  onImageLoad?: () => void;
-}) {
-  return (
-    <View style={{ width: 240, height: 240 }}>
-      {config.uri ? (
-        <Image
-          source={{ uri: config.uri }}
-          style={{ width: 240, height: 240, opacity: config.opacity }}
-          resizeMode="contain"
-          onLoad={onImageLoad}
-        />
-      ) : null}
-    </View>
-  );
-}
+export type BannerConfig = Pick<BannerOverlay, 'title' | 'subtitle' | 'bgColor' | 'textColor'>;
+export type TickerConfig = Pick<TickerOverlay, 'text' | 'bgColor' | 'textColor'>;
+export type ImageConfig = Pick<ImageOverlay, 'uri' | 'w' | 'h' | 'opacity'>;
 
 /** Lower third: title + subtitle with an accent bar. Fixed width, height follows the text. */
 export function BannerView({ config }: { config: BannerConfig }) {
@@ -58,36 +40,28 @@ export function TickerView({ config }: { config: TickerConfig }) {
   );
 }
 
-/** Full-frame poster (lineup, sponsor card). */
-export function PosterView({
+/** A picture at its natural size (frame pixels), contained, with its opacity baked in. */
+export function ImageView({
   config,
   onImageLoad,
 }: {
-  config: PosterConfig;
+  config: ImageConfig;
   onImageLoad?: () => void;
 }) {
   return (
-    <View style={s.poster}>
+    <View style={{ width: config.w, height: config.h }}>
       {config.uri ? (
         <Image
           source={{ uri: config.uri }}
-          style={StyleSheet.absoluteFill}
+          style={{ width: config.w, height: config.h, opacity: config.opacity }}
           resizeMode="contain"
           onLoad={onImageLoad}
         />
       ) : (
-        <View style={s.posterEmpty}>
-          <Text style={s.posterEmptyText}>Poster</Text>
-          <Text style={s.posterEmptyHint}>Pick an image in the Overlay Editor</Text>
+        <View style={s.imageEmpty}>
+          <Text style={s.imageEmptyText}>Choose an image</Text>
         </View>
       )}
-      {config.caption ? (
-        <View style={s.posterCaption}>
-          <Text style={s.posterCaptionText} numberOfLines={1}>
-            {config.caption}
-          </Text>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -102,25 +76,12 @@ const s = StyleSheet.create({
   ticker: { height: 56, justifyContent: 'center', paddingLeft: 24, alignSelf: 'flex-start' },
   tickerText: { fontSize: 30, fontWeight: '700' },
 
-  poster: { width: 1920, height: 1080, alignItems: 'center', justifyContent: 'center' },
-  posterEmpty: {
-    width: 1200,
-    height: 675,
-    backgroundColor: 'rgba(11,18,32,0.92)',
-    borderRadius: 24,
+  imageEmpty: {
+    flex: 1,
+    backgroundColor: 'rgba(11,18,32,0.85)',
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
   },
-  posterEmptyText: { color: '#fff', fontSize: 96, fontWeight: '900' },
-  posterEmptyHint: { color: '#93A1BC', fontSize: 40 },
-  posterCaption: {
-    position: 'absolute',
-    bottom: 60,
-    backgroundColor: 'rgba(11,18,32,0.9)',
-    paddingHorizontal: 40,
-    paddingVertical: 16,
-    borderRadius: 12,
-  },
-  posterCaptionText: { color: '#fff', fontSize: 48, fontWeight: '800' },
+  imageEmptyText: { color: '#fff', fontSize: 48, fontWeight: '800' },
 });

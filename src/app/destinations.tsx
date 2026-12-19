@@ -1,10 +1,13 @@
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { Page, ScreenHeader } from '../components/kit';
 
 import { Button, Card, Field, SectionTitle, Segmented } from '../components/ui';
 import { confirm } from '../lib/confirm';
 import { useDestinationStore } from '../store/destinationStore';
-import { YouTubeAccountCard } from '../features/youtube/YouTubeAccountCard';
+import { useLiveTargetStore } from '../store/liveTargetStore';
 import {
   PLATFORM_LABELS,
   PLATFORM_SERVERS,
@@ -21,8 +24,13 @@ const PLATFORM_OPTIONS = (Object.keys(PLATFORM_LABELS) as Platform[]).map((p) =>
   label: PLATFORM_LABELS[p],
 }));
 
+/** Saved stream-key destinations (YouTube / Facebook / any RTMP server). ?platform= filters the list. */
 export default function DestinationsScreen() {
-  const destinations = useDestinationStore((s) => s.destinations);
+  const params = useLocalSearchParams<{ platform?: Platform }>();
+  const filter =
+    params.platform && params.platform in PLATFORM_LABELS ? params.platform : undefined;
+  const all = useDestinationStore((s) => s.destinations);
+  const destinations = filter ? all.filter((d) => d.platform === filter) : all;
   const selectedId = useDestinationStore((s) => s.selectedId);
   const select = useDestinationStore((s) => s.select);
   const remove = useDestinationStore((s) => s.remove);
@@ -43,16 +51,22 @@ export default function DestinationsScreen() {
   };
 
   return (
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
+    <Page
+      header={
+        <ScreenHeader
+          title={
+            filter
+              ? `${filter === 'custom' ? 'RTMP' : PLATFORM_LABELS[filter]} stream key`
+              : 'Stream keys'
+          }
+        />
+      }
     >
-      <YouTubeAccountCard />
       {editing ? (
         <DestinationForm
           key={editing === 'new' ? 'new' : editing.id}
           initial={editing === 'new' ? null : editing}
+          defaultPlatform={filter ?? 'youtube'}
           onDone={() => setEditing(null)}
         />
       ) : (
@@ -90,6 +104,22 @@ export default function DestinationsScreen() {
                 {d.hasKey ? 'Stream key saved securely' : 'No stream key'}
               </Text>
               <View style={styles.actions}>
+                <Button
+                  label="Use for this stream"
+                  size="sm"
+                  variant="danger"
+                  onPress={() => {
+                    select(d.id);
+                    useLiveTargetStore.getState().setTarget({
+                      kind: 'key',
+                      destinationId: d.id,
+                      name: d.name,
+                      platform: d.platform,
+                    });
+                    router.push('/setup');
+                  }}
+                  testID={`dest-use-${d.name}`}
+                />
                 <Button label="Edit" size="sm" onPress={() => setEditing(d)} />
                 <Button label="Delete" size="sm" variant="ghost" onPress={() => void onDelete(d)} />
               </View>
@@ -97,16 +127,24 @@ export default function DestinationsScreen() {
           </Pressable>
         );
       })}
-    </ScrollView>
+    </Page>
   );
 }
 
-function DestinationForm({ initial, onDone }: { initial: Destination | null; onDone: () => void }) {
+function DestinationForm({
+  initial,
+  defaultPlatform,
+  onDone,
+}: {
+  initial: Destination | null;
+  defaultPlatform: Platform;
+  onDone: () => void;
+}) {
   const save = useDestinationStore((s) => s.save);
   const [draft, setDraft] = useState<DestinationDraft>({
-    name: initial?.name ?? '',
-    platform: initial?.platform ?? 'youtube',
-    serverUrl: initial?.serverUrl ?? PLATFORM_SERVERS.youtube[0] ?? '',
+    name: initial?.name ?? (defaultPlatform === 'custom' ? '' : PLATFORM_LABELS[defaultPlatform]),
+    platform: initial?.platform ?? defaultPlatform,
+    serverUrl: initial?.serverUrl ?? PLATFORM_SERVERS[defaultPlatform][0] ?? '',
     streamKey: '',
   });
   const [errors, setErrors] = useState<DestinationErrors>({});
@@ -216,18 +254,10 @@ function DestinationForm({ initial, onDone }: { initial: Destination | null; onD
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
-  content: {
-    padding: spacing.md,
-    gap: spacing.md,
-    maxWidth: 720,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  selectedCard: { borderColor: colors.primary },
+  selectedCard: { borderColor: colors.accent },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: colors.textMuted },
-  radioOn: { borderColor: colors.primary, backgroundColor: colors.primary },
+  radioOn: { borderColor: colors.accent, backgroundColor: colors.accent },
   name: { color: colors.text, fontSize: 17, fontWeight: '700', flex: 1 },
   platform: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
   url: { color: colors.textMuted, fontSize: 13, fontFamily: 'monospace' },

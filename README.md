@@ -1,8 +1,17 @@
 # SuperLive
 
-Stream a phone camera live to YouTube and Facebook with broadcast overlays (scoreboard, logo, banner, posters) burned into the video. Built for amateur football matches streamed from one iPhone.
+Stream a phone camera live to YouTube and Facebook with broadcast overlays (scoreboard, your own HTML overlays, images, banner, ticker) burned into the video. Built for amateur football matches streamed from one iPhone.
 
-**Status: M5 built (YouTube sign-in: Go Live creates, starts and ends the broadcast).** Reliability (M4) and the iOS engine (M3) compile in CI and await a device test; everything works on web; Android is on hold. YouTube sign-in needs your Google client IDs (§9).
+**Status: M6 built (Facebook sign-in) together with the new app flow:** pick YouTube, Facebook or RTMP → sign in → pick or create an event → stream setup → full-screen Live screen with overlay switches, score buttons and the match clock. Reliability (M4) and the iOS engine (M3) compile in CI and await a device test; everything works on web; Android is on hold. Sign-in needs your Google client IDs (§9) and a Meta App ID (§10).
+
+**The flow:**
+
+1. **Home:** choose where to go live (YouTube, Facebook or any RTMP server with a stream key).
+2. **Sign in**, then pick one of your upcoming events or **create** one (title, description, privacy, schedule, thumbnail on YouTube; profile or Page on Facebook). A stream key works too.
+3. **Stream setup:** camera, orientation, quality, and shortcuts to Overlays and Teams.
+4. **Live:** full-screen preview. GO LIVE / stop button; the layers button opens the overlay list where each overlay is switched on or off; the bottom bar has −/+1 for each team and the clock start/pause, with period, ±1 min and added time under the clock's menu.
+
+**Overlays** are a library: add as many as you like, drag and resize each one on the canvas, and switch them on and off before or during the stream. Kinds: the built-in scoreboard, **HTML** (your own HTML + CSS, with placeholders such as `{{homeScore}}`, `{{clock}}`, `{{homeName}}` filled in live; scripts are not run), images (lineups, posters, logos), a lower-third banner and a scrolling ticker.
 
 | Layer               | Version                                                                      |
 | ------------------- | ---------------------------------------------------------------------------- |
@@ -35,7 +44,7 @@ npm run web        # same as: npx expo start --web
 
 Chrome opens the app. The Engine card on the Home screen should show **hello from web** and `status: idle (pong from web)`.
 
-The web engine shows your webcam (or a moving test card) with the overlay layers composited on a canvas, and logs every engine call on the Go Live preview. It never streams for real: "Start stream" simulates connecting → live and emits fake stats.
+The web engine shows your webcam (or a moving test card) with the overlay layers composited on a canvas. It never streams for real: GO LIVE simulates connecting → live and emits fake stats. Signing in to YouTube or Facebook on web is real, so events you create and start appear on your channel or Page; use Private for tests.
 
 To try the reliability features while "live" on web, open the browser console and run:
 
@@ -156,9 +165,14 @@ The script checks that the git tree is clean, pushes, triggers the workflow, fol
 
 ```
 src/
-  app/                 Expo Router screens (index, destinations, overlay-editor, go-live, live-control)
-  components/          Shared UI
+  app/                 Expo Router screens: index (platform choice), youtube/, facebook/
+                       (sign-in, events, create), destinations (stream keys), setup, live,
+                       overlays/ (library + editor), teams
+  components/, features/   Shared UI
   engine/              The only import point for the streaming engine ('@/engine')
+  overlay/             Overlay model, capture to PNG, layout; html/ = HTML overlay renderer
+  youtube/, facebook/  Platform APIs, sign-in, broadcast lifecycle
+  live/                startLive / stopLive for any target
   store/               Zustand stores (+ __tests__)
 modules/superlive-engine/   Local Expo module (autolinked)
   src/*.types.ts       The engine API contract shared by all platforms
@@ -213,7 +227,7 @@ With a Google account signed in, Go Live creates a new YouTube broadcast each ti
 
 7. Build the iPhone app: GitHub → **Actions → iOS build (unsigned IPA) → Run workflow**, then install the new IPA (§6). Restart `npx expo start` after editing `.env`.
 
-**Using it:** Destinations → **Sign in with Google** → pick the channel's account → allow YouTube access. Then on Go Live choose the channel, set the title and privacy, and start.
+**Using it:** Home → **YouTube** → **Sign in with Google** → pick the channel's account → allow YouTube access. Then pick an upcoming event (also ones made in YouTube Studio) or **Create event**, check the setup and go live.
 
 **Good to know:**
 
@@ -222,4 +236,27 @@ With a Google account signed in, Go Live creates a new YouTube broadcast each ti
 - The channel must have live streaming enabled: <https://www.youtube.com/features> (phone verification, can take up to 24 hours). The app says so plainly if it isn't.
 - Each stream uses about 10 of the 10,000 free API units per day.
 - On web the sign-in lasts one hour (Google's browser flow has no refresh token); on the iPhone it refreshes by itself.
-- If a stream fails mid-match, Live Control offers **Retry on this broadcast** (same watch link) or **End broadcast**. If you stop, the broadcast ends and the recording stays on the channel; a broadcast that never went live is deleted.
+- If a stream fails mid-match, the Live screen offers **Retry** (same watch link) or **End broadcast**. If you stop, the broadcast ends and the recording stays on the channel. An event that never went live is kept, so you can use it later or delete it from the events list.
+
+## 10. Facebook sign-in (Meta app)
+
+With Facebook signed in, you pick your profile or one of your Pages, create a live video (now or scheduled up to 7 days ahead), and the app starts and ends it. A stream key from Live Producer keeps working without this.
+
+**One-time setup** (free, about 15 minutes):
+
+1. Open <https://developers.facebook.com/apps> → **Create app** → use case **Other** → type **Business** (or the "Facebook Login" use case if offered). Name it _SuperLive_.
+2. Add the product **Facebook Login** (not "for Business"). Under **Settings**:
+   - **Valid OAuth Redirect URIs:** `http://localhost:8081/oauthredirect` (for web testing).
+   - Keep **Client OAuth login** and **Web OAuth login** on.
+3. **App settings → Basic → Add platform → iOS:** bundle ID `com.superlive.app`. Copy the **App ID** at the top. Ignore the App Secret: the app never uses one, so don't paste it anywhere.
+4. **Permissions** (App Review → Permissions and features, or the use case's permissions): add `public_profile`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts` and `publish_video`. In development mode they work for people with a role on the app without review.
+5. Put the App ID where the app can find it:
+   - **PC:** add `EXPO_PUBLIC_FACEBOOK_APP_ID=1234567890` to `.env` and restart `npx expo start`.
+   - **iPhone build:** add a repository variable `EXPO_PUBLIC_FACEBOOK_APP_ID` (same place as §9). `app.config.js` registers the `fb<APP_ID>` redirect scheme.
+
+**Good to know:**
+
+- While the Meta app is in **development mode**, only accounts with a role on it (admin, developer, tester) can sign in. Others need App Review and a published app.
+- Facebook only lets a **profile** go live if the account is at least 60 days old and the profile has at least 100 followers. Pages work without that. The app explains these errors plainly.
+- The sign-in token lasts about 1–2 hours (no app secret means no long-lived token), so sign in again before each match. Page tokens are never saved.
+- Facebook starts showing the video a few seconds after the stream arrives; the Live screen shows "Starting…" until then.

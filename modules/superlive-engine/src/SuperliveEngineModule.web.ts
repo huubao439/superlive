@@ -145,6 +145,7 @@ class SuperliveEngineModule
   }
 
   setOverlayLayers(layers: OverlayLayer[]): void {
+    this.installHooks();
     const shown = layers.filter((l) => l.visible).map((l) => l.id);
     mockState.log(`setOverlayLayers [${shown.join(', ')}]`);
     mockState.set({ layers });

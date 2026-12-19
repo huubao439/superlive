@@ -1,0 +1,523 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { ImageRow, safePickImage } from '../../components/ImageRow';
+import { kitStyles } from '../../components/kit';
+import { Button, ColorPicker, Field, Segmented, Stepper } from '../../components/ui';
+import {
+  anchorPosition,
+  estimatedSize,
+  layerRect,
+  MAX_SCALE,
+  MIN_SCALE,
+  type Anchor,
+  type Orientation,
+} from '../../overlay/geometry';
+import { HTML_TEMPLATES } from '../../overlay/html/templates';
+import { VARIABLES } from '../../overlay/html/variables';
+import type { LayerImage } from '../../overlay/layers';
+import {
+  KIND_LABELS,
+  type BannerOverlay,
+  type HtmlOverlay,
+  type ImageOverlay,
+  type Overlay,
+  type ScoreboardOverlay,
+  type TickerOverlay,
+} from '../../overlay/types';
+import { useMatchStore } from '../../store/matchStore';
+import { useOverlayImageStore } from '../../store/overlayImageStore';
+import { useOverlayStore } from '../../store/overlayStore';
+import { colors, radius, spacing } from '../../theme';
+import { TeamFields } from '../teams/TeamFields';
+
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+/** The "Edit" sheet: name and everything about the overlay's content. */
+export function OverlayContentFields({ overlay }: { overlay: Overlay }) {
+  const update = useOverlayStore((s) => s.update);
+  const renderError = useOverlayImageStore((s) => s.errors[overlay.id]);
+  return (
+    <View style={styles.panel} testID="overlay-panel">
+      <Text style={kitStyles.sectionLabel}>{KIND_LABELS[overlay.kind]}</Text>
+      <Field
+        label="Name"
+        value={overlay.name}
+        onChangeText={(name) => update(overlay.id, { name })}
+        testID="ov-name"
+      />
+      {overlay.kind === 'scoreboard' && <ScoreboardFields overlay={overlay} />}
+      {overlay.kind === 'html' && <HtmlFields overlay={overlay} error={renderError} />}
+      {overlay.kind === 'image' && <ImageFields overlay={overlay} />}
+      {overlay.kind === 'banner' && <BannerFields overlay={overlay} />}
+      {overlay.kind === 'ticker' && <TickerFields overlay={overlay} />}
+    </View>
+  );
+}
+
+/** Scoreboard: style, tournament and both teams (name, code, colour, logo) right here. */
+function ScoreboardFields({ overlay }: { overlay: ScoreboardOverlay }) {
+  const update = useOverlayStore((s) => s.update);
+  const setup = useMatchStore((s) => s.setup);
+  const updateSetup = useMatchStore((s) => s.updateSetup);
+  return (
+    <>
+      <Segmented
+        options={[
+          { value: 'compact', label: 'Compact' },
+          { value: 'centered', label: 'Centred bar' },
+        ]}
+        value={overlay.style}
+        onChange={(style) => update(overlay.id, { style })}
+        testIDPrefix="sb-style"
+      />
+      <Field
+        label="Tournament (optional)"
+        value={setup.tournament}
+        onChangeText={(tournament) => updateSetup({ tournament })}
+        placeholder="e.g. OTSV League"
+        testID="sb-tournament"
+      />
+      <View style={styles.teamCard}>
+        <TeamFields side="home" team={setup.home} />
+      </View>
+      <View style={styles.teamCard}>
+        <TeamFields side="away" team={setup.away} />
+      </View>
+      <Text style={kitStyles.muted}>
+        Teams are shared by every scoreboard and HTML overlay ({'{{homeName}}'}, {'{{awayCode}}'}…).
+      </Text>
+    </>
+  );
+}
+
+function HtmlFields({ overlay, error }: { overlay: HtmlOverlay; error?: string }) {
+  const update = useOverlayStore((s) => s.update);
+  const [showVars, setShowVars] = useState(false);
+  return (
+    <>
+      <Text style={styles.label}>HTML + CSS</Text>
+      <TextInput
+        value={overlay.html}
+        onChangeText={(html) => update(overlay.id, { html })}
+        multiline
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        textAlignVertical="top"
+        style={styles.code}
+        testID="html-code"
+      />
+      {error ? (
+        <Text style={styles.error} testID="html-error">
+          Render failed: {error}
+        </Text>
+      ) : null}
+      <Text style={kitStyles.muted}>
+        Write any HTML with a {'<style>'} block. The background is transparent. Scripts are not run.
+        Web fonts and images load from the internet (images need CORS). Size it with Resize.
+      </Text>
+      <Button
+        label={showVars ? 'Hide live data placeholders' : 'Live data placeholders…'}
+        size="sm"
+        variant="ghost"
+        onPress={() => setShowVars(!showVars)}
+        testID="html-vars"
+      />
+      {showVars ? (
+        <View style={styles.vars}>
+          {VARIABLES.map((v) => (
+            <Text key={v.name} style={styles.varRow} selectable>
+              <Text style={styles.varName}>{`{{${v.name}}}`}</Text> {v.hint}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      <Text style={styles.label}>Start again from a template</Text>
+      <View style={styles.row}>
+        {HTML_TEMPLATES.map((t) => (
+          <Button
+            key={t.id}
+            label={t.name}
+            size="sm"
+            onPress={() => update(overlay.id, { html: t.html, width: t.width, height: t.height })}
+          />
+        ))}
+      </View>
+    </>
+  );
+}
+
+function ImageFields({ overlay }: { overlay: ImageOverlay }) {
+  const update = useOverlayStore((s) => s.update);
+  const pick = async () => {
+    const img = await safePickImage({ maxSize: 1920, format: 'png' });
+    if (img) update(overlay.id, { uri: img.uri, w: img.width, h: img.height });
+  };
+  return (
+    <>
+      <ImageRow uri={overlay.uri} onPick={() => void pick()} label="Picture" testID="image-pick" />
+      <Stepper
+        label="Opacity"
+        value={overlay.opacity}
+        step={0.1}
+        min={0.1}
+        max={1}
+        format={pct}
+        onChange={(opacity) => update(overlay.id, { opacity })}
+      />
+    </>
+  );
+}
+
+function BannerFields({ overlay }: { overlay: BannerOverlay }) {
+  const update = useOverlayStore((s) => s.update);
+  return (
+    <>
+      <Field
+        label="Title"
+        value={overlay.title}
+        onChangeText={(title) => update(overlay.id, { title })}
+        testID="banner-title"
+      />
+      <Field
+        label="Subtitle"
+        value={overlay.subtitle}
+        onChangeText={(subtitle) => update(overlay.id, { subtitle })}
+        testID="banner-subtitle"
+      />
+      <ColorPicker
+        label="Background"
+        value={overlay.bgColor}
+        onChange={(bgColor) => update(overlay.id, { bgColor })}
+      />
+      <ColorPicker
+        label="Text"
+        value={overlay.textColor}
+        onChange={(textColor) => update(overlay.id, { textColor })}
+      />
+    </>
+  );
+}
+
+function TickerFields({ overlay }: { overlay: TickerOverlay }) {
+  const update = useOverlayStore((s) => s.update);
+  return (
+    <>
+      <Field
+        label="Ticker text"
+        value={overlay.text}
+        onChangeText={(text) => update(overlay.id, { text })}
+        multiline
+        testID="ticker-text"
+      />
+      <Stepper
+        label="Speed"
+        value={overlay.speed}
+        step={0.02}
+        min={0.02}
+        max={0.3}
+        format={(v) => `${Math.round(v * 100)}`}
+        onChange={(speed) => update(overlay.id, { speed })}
+      />
+      <ColorPicker
+        label="Background"
+        value={overlay.bgColor}
+        onChange={(bgColor) => update(overlay.id, { bgColor })}
+      />
+      <ColorPicker
+        label="Text"
+        value={overlay.textColor}
+        onChange={(textColor) => update(overlay.id, { textColor })}
+      />
+    </>
+  );
+}
+
+/** The "Zoom" sheet (the ticker also gets its box width). */
+export function ZoomFields({ overlay }: { overlay: Overlay }) {
+  const setLayout = useOverlayStore((s) => s.setLayout);
+  const { layout, id } = overlay;
+  return overlay.kind === 'ticker' ? (
+    <>
+      <Stepper
+        label="Width"
+        value={layout.widthFrac ?? 1}
+        step={0.05}
+        min={0.2}
+        max={1}
+        format={pct}
+        onChange={(widthFrac) => setLayout(id, { widthFrac })}
+      />
+      <Stepper
+        label="Height"
+        value={layout.scale}
+        step={0.1}
+        min={MIN_SCALE}
+        max={2}
+        format={pct}
+        onChange={(scale) => setLayout(id, { scale })}
+      />
+    </>
+  ) : (
+    <Stepper
+      label="Zoom"
+      value={layout.scale}
+      step={0.05}
+      min={MIN_SCALE}
+      max={MAX_SCALE}
+      format={pct}
+      onChange={(scale) => setLayout(id, { scale })}
+    />
+  );
+}
+
+const ANCHORS: { value: Anchor; icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
+  { value: 'tl', icon: 'arrow-up-outline', label: 'Top left' },
+  { value: 'tc', icon: 'arrow-up-outline', label: 'Top' },
+  { value: 'tr', icon: 'arrow-up-outline', label: 'Top right' },
+  { value: 'center', icon: 'ellipse-outline', label: 'Centre' },
+  { value: 'bl', icon: 'arrow-down-outline', label: 'Bottom left' },
+  { value: 'bc', icon: 'arrow-down-outline', label: 'Bottom' },
+  { value: 'br', icon: 'arrow-down-outline', label: 'Bottom right' },
+];
+const ROTATE: Partial<Record<Anchor, string>> = {
+  tl: '-45deg',
+  tr: '45deg',
+  bl: '45deg',
+  br: '-45deg',
+};
+
+/** The "Position" sheet: snap to a corner, an edge or the centre (inside the safe area). */
+export function PositionFields({
+  overlay,
+  image,
+  orientation,
+}: {
+  overlay: Overlay;
+  image: LayerImage | undefined;
+  orientation: Orientation;
+}) {
+  const setLayout = useOverlayStore((s) => s.setLayout);
+  const rect = layerRect(overlay.layout, image ?? estimatedSize(overlay), orientation);
+  return (
+    <View style={styles.anchors}>
+      {ANCHORS.map((a) => (
+        <Pressable
+          key={a.value}
+          onPress={() => setLayout(overlay.id, anchorPosition(a.value, rect.w, rect.h))}
+          disabled={overlay.locked}
+          accessibilityLabel={a.label}
+          style={({ pressed }) => [
+            styles.anchor,
+            pressed && { backgroundColor: colors.surfaceHigh },
+            overlay.locked && { opacity: 0.4 },
+          ]}
+          testID={`ov-anchor-${a.value}`}
+        >
+          <Ionicons
+            name={a.icon}
+            size={22}
+            color="#fff"
+            style={{ transform: [{ rotate: ROTATE[a.value] ?? '0deg' }] }}
+          />
+          <Text style={styles.anchorText}>{a.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** The "Resize" sheet for HTML overlays: the box size in 1080p frame pixels. */
+export function HtmlSizeFields({ overlay }: { overlay: HtmlOverlay }) {
+  const update = useOverlayStore((s) => s.update);
+  const field = (key: 'width' | 'height', label: string) => (
+    <View style={{ flex: 1 }}>
+      <Field
+        label={label}
+        value={String(overlay[key])}
+        keyboardType="number-pad"
+        onChangeText={(t) => {
+          const n = Number(t.replace(/\D/g, ''));
+          if (n > 0) update(overlay.id, { [key]: Math.min(n, 3840) });
+        }}
+        testID={`html-${key}`}
+      />
+    </View>
+  );
+  return (
+    <>
+      <Text style={kitStyles.muted}>
+        Size of the HTML page in frame pixels (the frame is 1920 × 1080). Zoom scales it on top.
+      </Text>
+      <View style={styles.row}>
+        {field('width', 'Width')}
+        {field('height', 'Height')}
+      </View>
+    </>
+  );
+}
+
+/** The "Layer" sheet: every overlay, top first; tap to edit, eye to show/hide, arrows to reorder. */
+export function LayerList({
+  selected,
+  onSelect,
+}: {
+  selected: string;
+  onSelect: (id: string) => void;
+}) {
+  const overlays = useOverlayStore((s) => s.overlays);
+  const { setVisible, move } = useOverlayStore.getState();
+  const images = useOverlayImageStore((s) => s.images);
+  const list = [...overlays].reverse();
+  return (
+    <View style={{ gap: spacing.sm }}>
+      {list.map((o, i) => {
+        const on = o.id === selected;
+        const index = overlays.length - 1 - i;
+        return (
+          <Pressable
+            key={o.id}
+            onPress={() => onSelect(o.id)}
+            style={[styles.layerRow, on && styles.layerRowOn]}
+            testID={`layer-${o.name}`}
+          >
+            <View style={styles.layerThumb}>
+              {images[o.id] ? (
+                <Image
+                  source={{ uri: images[o.id]!.uri }}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="contain"
+                />
+              ) : null}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.layerName} numberOfLines={1}>
+                {o.name}
+              </Text>
+              <Text style={kitStyles.muted}>
+                #{i + 1} · {KIND_LABELS[o.kind]}
+                {o.locked ? ' · locked' : ''}
+              </Text>
+            </View>
+            {on ? (
+              <>
+                <IconBtn
+                  icon="chevron-up"
+                  label="Move up"
+                  onPress={() => move(o.id, 'up')}
+                  disabled={index >= overlays.length - 1}
+                  testID="ov-up"
+                />
+                <IconBtn
+                  icon="chevron-down"
+                  label="Move down"
+                  onPress={() => move(o.id, 'down')}
+                  disabled={index <= 0}
+                  testID="ov-down"
+                />
+              </>
+            ) : null}
+            <IconBtn
+              icon={o.visible ? 'eye' : 'eye-off-outline'}
+              label={o.visible ? `Hide ${o.name}` : `Show ${o.name}`}
+              onPress={() => setVisible(o.id, !o.visible)}
+              active={o.visible}
+            />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function IconBtn({
+  icon,
+  label,
+  onPress,
+  disabled,
+  active,
+  testID,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  active?: boolean;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={6}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={[styles.iconBtn, disabled && { opacity: 0.3 }]}
+      testID={testID}
+    >
+      <Ionicons name={icon} size={22} color={active ? colors.teal : '#fff'} />
+    </Pressable>
+  );
+}
+
+const mono = Platform.select({ ios: 'Menlo', default: 'monospace' });
+
+const styles = StyleSheet.create({
+  panel: { gap: spacing.md },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
+  label: { color: colors.text, fontSize: 16 },
+  teamCard: {
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  code: {
+    minHeight: 240,
+    color: '#E6EDF7',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: spacing.md,
+    fontSize: 13,
+    fontFamily: mono,
+  },
+  error: { color: '#fff', backgroundColor: colors.accent, padding: spacing.sm, borderRadius: 8 },
+  vars: { backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 12, padding: spacing.md, gap: 2 },
+  varRow: { color: colors.textMuted, fontSize: 13 },
+  varName: { color: colors.warn, fontWeight: '700', fontFamily: mono },
+  anchors: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  anchor: {
+    flexBasis: '30%',
+    flexGrow: 1,
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: spacing.md,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  anchorText: { color: '#fff', fontSize: 13 },
+  layerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.sm,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  layerRowOn: { borderColor: colors.teal },
+  layerThumb: {
+    width: 64,
+    height: 36,
+    borderRadius: 6,
+    backgroundColor: '#1C1C1E',
+    overflow: 'hidden',
+  },
+  layerName: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  iconBtn: { padding: 6 },
+});

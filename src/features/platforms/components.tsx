@@ -1,0 +1,601 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Glass } from '../../components/Glass';
+import { ChoiceCard, Fab, Page, RedSwitch, ScreenHeader, kitStyles } from '../../components/kit';
+import { Button, Field } from '../../components/ui';
+import type { Platform } from '../../stream/destinations';
+import { colors, radius, spacing } from '../../theme';
+
+export const PLATFORM_COLORS: Record<Platform, string> = {
+  youtube: '#FF0000',
+  facebook: '#1877F2',
+  custom: '#8E8E93',
+};
+
+const PLATFORM_ICONS: Record<Platform, keyof typeof Ionicons.glyphMap> = {
+  youtube: 'logo-youtube',
+  facebook: 'logo-facebook',
+  custom: 'videocam-outline',
+};
+
+export function PlatformIcon({
+  platform,
+  size = 22,
+  color = '#fff',
+}: {
+  platform: Platform;
+  size?: number;
+  color?: string;
+}) {
+  return <Ionicons name={PLATFORM_ICONS[platform]} size={size} color={color} />;
+}
+
+/**
+ * Signed-out screen for a platform: "Login to …" and "Stream with Stream Key" cards, with a
+ * footnote and a red link underneath.
+ */
+export function SignInChoices({
+  platform,
+  title,
+  configured,
+  ready,
+  busy,
+  onSignIn,
+  onStreamKey,
+  notConfiguredText,
+  note,
+  linkLabel,
+  onLink,
+  error,
+  testIDPrefix,
+}: {
+  platform: Platform;
+  title: string;
+  configured: boolean;
+  ready: boolean;
+  busy: boolean;
+  onSignIn: () => void;
+  onStreamKey: () => void;
+  notConfiguredText: string;
+  note?: string;
+  linkLabel?: string;
+  onLink?: () => void;
+  error?: string | null;
+  testIDPrefix: string;
+}) {
+  return (
+    <Page header={<ScreenHeader title={title} />}>
+      <View style={{ height: spacing.md }} />
+      <ChoiceCard
+        label={busy ? 'Signing in…' : `Login to ${title}`}
+        icon={PLATFORM_ICONS[platform]}
+        color={PLATFORM_COLORS[platform]}
+        onPress={onSignIn}
+        disabled={!configured || !ready}
+        busy={busy}
+        testID={`${testIDPrefix}-signin`}
+      />
+      <ChoiceCard
+        label="Stream with Stream Key"
+        icon="key-outline"
+        color="#3B82F6"
+        onPress={onStreamKey}
+        testID={`${testIDPrefix}-use-key`}
+      />
+      {!configured ? (
+        <Text style={[kitStyles.muted, styles.center]} testID={`${testIDPrefix}-not-configured`}>
+          {notConfiguredText}
+        </Text>
+      ) : null}
+      {note ? <Text style={[styles.note, styles.center]}>{note}</Text> : null}
+      {linkLabel && onLink ? (
+        <Pressable onPress={onLink} hitSlop={8}>
+          <Text style={[styles.link, styles.center]}>{linkLabel}</Text>
+        </Pressable>
+      ) : null}
+      {error ? (
+        <Text style={styles.error} testID={`${testIDPrefix}-error`}>
+          {error}
+        </Text>
+      ) : null}
+    </Page>
+  );
+}
+
+/** "Events" list screen frame: large title, account avatar, list, red "+ Create" pill. */
+export function EventsPage({
+  avatarUrl,
+  accountName,
+  onAccount,
+  onRefresh,
+  loading,
+  createLabel,
+  onCreate,
+  createDisabled,
+  above,
+  children,
+  testIDPrefix,
+}: {
+  avatarUrl?: string;
+  accountName: string;
+  onAccount: () => void;
+  onRefresh: () => void;
+  loading: boolean;
+  createLabel: string;
+  onCreate: () => void;
+  createDisabled?: boolean;
+  above?: React.ReactNode;
+  children: React.ReactNode;
+  testIDPrefix: string;
+}) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Page
+        header={
+          <ScreenHeader
+            title="Events"
+            right={
+              <>
+                <Pressable
+                  onPress={onRefresh}
+                  hitSlop={10}
+                  accessibilityLabel="Refresh"
+                  testID={`${testIDPrefix}-refresh`}
+                >
+                  {loading ? (
+                    <ActivityIndicator color={colors.text} />
+                  ) : (
+                    <Ionicons name="refresh" size={24} color={colors.text} />
+                  )}
+                </Pressable>
+                <Pressable
+                  onPress={onAccount}
+                  accessibilityLabel={`${accountName}: account`}
+                  testID={`${testIDPrefix}-account`}
+                >
+                  <Avatar uri={avatarUrl} name={accountName} size={48} />
+                </Pressable>
+              </>
+            }
+          />
+        }
+      >
+        {above}
+        {children}
+        <View style={{ height: 80 }} />
+      </Page>
+      <Fab
+        label={createLabel}
+        onPress={onCreate}
+        disabled={createDisabled}
+        testID={`${testIDPrefix}-create`}
+      />
+    </View>
+  );
+}
+
+export function Avatar({ uri, name, size = 44 }: { uri?: string; name: string; size?: number }) {
+  const s = { width: size, height: size, borderRadius: size / 2 };
+  return uri ? (
+    <Image source={{ uri }} style={[s, { backgroundColor: colors.surfaceHigh }]} />
+  ) : (
+    <View style={[s, styles.avatarEmpty]}>
+      <Text style={[styles.avatarText, { fontSize: size * 0.42 }]}>
+        {(name.trim()[0] ?? '?').toUpperCase()}
+      </Text>
+    </View>
+  );
+}
+
+/** One event (broadcast / live video): thumbnail, bold title, "date • privacy", divider. */
+export function EventRow({
+  title,
+  when,
+  badge,
+  live,
+  thumbnailUrl,
+  onPress,
+  onDelete,
+  testID,
+}: {
+  title: string;
+  when: string;
+  badge: string;
+  live?: boolean;
+  thumbnailUrl?: string;
+  onPress: () => void;
+  onDelete?: () => void;
+  testID?: string;
+}) {
+  return (
+    <View style={styles.event}>
+      <Pressable
+        onPress={onPress}
+        onLongPress={onDelete}
+        style={({ pressed }) => [styles.eventMain, pressed && { opacity: 0.6 }]}
+        accessibilityRole="button"
+        testID={testID}
+      >
+        <View style={styles.thumb}>
+          {thumbnailUrl ? (
+            <Image source={{ uri: thumbnailUrl }} style={StyleSheet.absoluteFill} />
+          ) : (
+            <Ionicons name="football-outline" size={30} color="#3A3A3C" />
+          )}
+          {live ? <Text style={styles.liveTag}>LIVE</Text> : null}
+        </View>
+        <View style={styles.eventText}>
+          <Text style={styles.eventTitle} numberOfLines={2}>
+            {title || '(untitled)'}
+          </Text>
+          <Text style={styles.eventMeta} numberOfLines={1}>
+            {when} • {badge}
+          </Text>
+        </View>
+      </Pressable>
+      {onDelete ? (
+        <Pressable
+          onPress={onDelete}
+          hitSlop={8}
+          style={styles.delete}
+          accessibilityLabel={`Delete ${title}`}
+          testID={testID ? `${testID}-delete` : undefined}
+        >
+          <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** "14/12/26, 16:30" (day first). */
+export function formatShort(epochMs: number): string {
+  const d = new Date(epochMs);
+  return `${d.getDate()}/${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function formatWhen(epochMs: number | undefined, fallback = 'Starts when you go live') {
+  return epochMs ? formatShort(epochMs) : fallback;
+}
+
+/** "Dec 10 at 5:18 PM". */
+export function formatLong(epochMs: number): string {
+  const d = new Date(epochMs);
+  const date = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return `${date} at ${time}`;
+}
+
+const toDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const toTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+/** Parses local "YYYY-MM-DD" + "HH:MM"; null if invalid. */
+export function parseLocalDateTime(date: string, time: string): number | null {
+  const dm = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(date.trim());
+  const tm = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+  if (!dm || !tm) return null;
+  const d = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), Number(tm[1]), Number(tm[2]));
+  return Number.isNaN(d.getTime()) || Number(tm[1]) > 23 ? null : d.getTime();
+}
+
+/**
+ * "Schedule" switch row with a "Start time" row underneath; tapping the time opens date and
+ * time fields with quick picks.
+ */
+export function ScheduleFields({
+  value,
+  onChange,
+  error,
+}: {
+  /** Epoch ms, or null for "start now". */
+  value: number | null;
+  onChange: (v: number | null) => void;
+  error?: string;
+}) {
+  const [date, setDate] = useState(() => toDate(new Date(value ?? Date.now() + 60 * 60_000)));
+  const [time, setTime] = useState(() => toTime(new Date(value ?? Date.now() + 60 * 60_000)));
+  const [editing, setEditing] = useState(false);
+  const apply = (d: string, t: string) => {
+    setDate(d);
+    setTime(t);
+    onChange(parseLocalDateTime(d, t) ?? -1);
+  };
+  const quick = (ms: number) => {
+    const d = new Date(ms);
+    apply(toDate(d), toTime(d));
+  };
+  const parsed = parseLocalDateTime(date, time);
+  return (
+    <View style={styles.group}>
+      <View style={styles.groupRow}>
+        <Text style={styles.groupLabel}>Schedule</Text>
+        <RedSwitch
+          value={value !== null}
+          onChange={(on) => {
+            onChange(on ? (parseLocalDateTime(date, time) ?? -1) : null);
+            setEditing(on);
+          }}
+          testID="event-schedule"
+          label="Schedule"
+        />
+      </View>
+      {value !== null ? (
+        <>
+          <Pressable
+            style={[styles.groupRow, styles.divider]}
+            onPress={() => setEditing(!editing)}
+            accessibilityRole="button"
+          >
+            <Text style={styles.groupLabel}>Start time</Text>
+            <Text style={styles.groupValue}>{parsed ? formatShort(parsed) : 'Invalid'}</Text>
+          </Pressable>
+          {editing ? (
+            <View style={styles.schedule}>
+              <View style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Field
+                    label="Date (YYYY-MM-DD)"
+                    value={date}
+                    onChangeText={(d) => apply(d, time)}
+                    testID="event-date"
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Field
+                    label="Time (HH:MM)"
+                    value={time}
+                    onChangeText={(t) => apply(date, t)}
+                    testID="event-time"
+                  />
+                </View>
+              </View>
+              <View style={styles.row}>
+                <Button
+                  label="In 30 min"
+                  size="sm"
+                  onPress={() => quick(Date.now() + 30 * 60_000)}
+                />
+                <Button
+                  label="In 1 hour"
+                  size="sm"
+                  onPress={() => quick(Date.now() + 60 * 60_000)}
+                />
+                <Button
+                  label="Tomorrow"
+                  size="sm"
+                  onPress={() => quick(Date.now() + 24 * 60 * 60_000)}
+                />
+              </View>
+            </View>
+          ) : null}
+          {error ? <Text style={[styles.error, { margin: spacing.md }]}>{error}</Text> : null}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/** Outlined group with a switch row; its content shows when on (e.g. Custom thumbnail). */
+export function SwitchGroup({
+  label,
+  value,
+  onChange,
+  children,
+  testID,
+}: {
+  label: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+  children?: React.ReactNode;
+  testID?: string;
+}) {
+  return (
+    <View style={styles.group}>
+      <View style={styles.groupRow}>
+        <Text style={styles.groupLabel}>{label}</Text>
+        <RedSwitch value={value} onChange={onChange} testID={testID} label={label} />
+      </View>
+      {value && children ? <View style={styles.divider}>{children}</View> : null}
+    </View>
+  );
+}
+
+/** Choice chips inside an outlined group (privacy). */
+export function ChipsRow<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  testIDPrefix,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  testIDPrefix?: string;
+}) {
+  return (
+    <View style={[styles.group, { padding: spacing.lg, gap: spacing.md }]}>
+      <Text style={styles.groupLabel}>{label}</Text>
+      <View style={styles.row}>
+        {options.map((o) => {
+          const on = o.value === value;
+          return (
+            <Pressable
+              key={o.value}
+              onPress={() => onChange(o.value)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              testID={testIDPrefix ? `${testIDPrefix}-${o.value}` : undefined}
+              style={[styles.chip, on && styles.chipOn]}
+            >
+              <Text style={[styles.chipText, on && { color: '#fff' }]}>{o.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+/** Bottom sheet with a liquid-glass surface (Add overlay, Edit, Layers). */
+export function GlassSheet({
+  title,
+  onClose,
+  children,
+  maxHeight = '70%',
+  testID,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  maxHeight?: `${number}%` | number;
+  testID?: string;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
+      <View style={styles.sheetWrap} pointerEvents="box-none">
+        <Glass
+          style={[styles.sheet, { maxHeight, paddingBottom: insets.bottom + spacing.md }]}
+          testID={testID}
+        >
+          <View style={styles.sheetHandle} />
+          <View style={styles.sheetHeader}>
+            <Text style={styles.sheetTitle}>{title}</Text>
+            <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close sheet">
+              <Ionicons name="close" size={26} color="#fff" />
+            </Pressable>
+          </View>
+          <ScrollView
+            contentContainerStyle={{ gap: spacing.md, paddingBottom: spacing.md }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {children}
+          </ScrollView>
+        </Glass>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { textAlign: 'center' },
+  note: { color: colors.textMuted, fontSize: 16, marginTop: spacing.xl },
+  link: { color: colors.link, fontSize: 17, marginTop: spacing.md },
+  error: {
+    color: '#fff',
+    backgroundColor: 'rgba(255,31,31,0.18)',
+    borderColor: 'rgba(255,31,31,0.5)',
+    borderWidth: 1,
+    padding: spacing.md,
+    borderRadius: radius.sm,
+    fontSize: 14,
+  },
+  avatarEmpty: {
+    backgroundColor: colors.surfaceHigh,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: { color: colors.text, fontWeight: '700' },
+  event: { flexDirection: 'row', alignItems: 'center' },
+  eventMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  thumb: {
+    width: 96,
+    height: 72,
+    borderRadius: 4,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  liveTag: {
+    position: 'absolute',
+    left: 4,
+    bottom: 4,
+    backgroundColor: colors.accent,
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '900',
+    paddingHorizontal: 4,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  eventText: {
+    flex: 1,
+    gap: 6,
+    paddingVertical: spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1F1F1F',
+  },
+  eventTitle: { color: colors.text, fontSize: 19, fontWeight: '700' },
+  eventMeta: { color: colors.textMuted, fontSize: 15 },
+  delete: { paddingLeft: spacing.sm, paddingVertical: spacing.md },
+  row: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
+  group: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+  },
+  groupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 64,
+    paddingHorizontal: spacing.lg,
+  },
+  divider: { borderTopWidth: 1, borderTopColor: '#3A3A3C' },
+  groupLabel: { color: colors.text, fontSize: 19 },
+  groupValue: { color: colors.textMuted, fontSize: 17 },
+  schedule: { padding: spacing.lg, paddingTop: 0, gap: spacing.md },
+  chip: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 10,
+    borderRadius: radius.pill,
+    backgroundColor: colors.fill,
+  },
+  chipOn: { backgroundColor: colors.accent },
+  chipText: { color: colors.textMuted, fontSize: 15, fontWeight: '700' },
+  scrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
+  sheet: {
+    width: '100%',
+    maxWidth: 760,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    gap: spacing.sm,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 40,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: 'rgba(255,255,255,0.35)',
+  },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sheetTitle: { color: '#fff', fontSize: 22, fontWeight: '800' },
+});

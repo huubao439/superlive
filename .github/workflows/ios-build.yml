@@ -4,7 +4,7 @@
 # Triggers:
 # - manually (Actions tab or scripts/build-ios.ps1), or a tag v*
 # - a push to master that changes the native iOS engine, the app config (permissions, URL schemes,
-#   Google client IDs) or this workflow, so native changes are always compile-checked. It does NOT
+#   Google client IDs), package.json (native libraries) or this workflow, so native changes are always compile-checked. It does NOT
 #   run for JS-only pushes.
 #
 # On failure, the tail of the pod install / xcodebuild logs is published as error annotations,
@@ -27,6 +27,7 @@ on:
       - 'modules/superlive-engine/ios/**'
       - 'app.json'
       - 'app.config.js'
+      - 'package.json'
       - '.github/workflows/ios-build.yml'
 
 concurrency:
@@ -41,6 +42,8 @@ env:
   # set them under Settings → Secrets and variables → Actions → Variables. Empty = sign-in off.
   EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
   EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+  # Facebook App ID for Facebook Login (README §10). Public, never the app secret.
+  EXPO_PUBLIC_FACEBOOK_APP_ID: ${{ vars.EXPO_PUBLIC_FACEBOOK_APP_ID }}
 
 jobs:
   build:

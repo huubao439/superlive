@@ -1,13 +1,16 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
-import type { PickImageOptions } from './images';
+import type { PickedImage, PickImageOptions } from './images';
 
 /**
  * Web version of pickImage: there is no file system, so the downscaled image is returned as a
- * data: URI and persisted inside the preset (localStorage, ~5 MB budget, hence the downscale).
+ * data: URI and persisted inside the overlay library (localStorage, ~5 MB budget, hence the downscale).
  */
-export async function pickImage({ maxSize, format }: PickImageOptions): Promise<string | null> {
+export async function pickImage({
+  maxSize,
+  format,
+}: PickImageOptions): Promise<PickedImage | null> {
   const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
   if (result.canceled || !result.assets[0]) return null;
   const asset = result.assets[0];
@@ -26,6 +29,7 @@ export async function pickImage({ maxSize, format }: PickImageOptions): Promise<
     compress: format === 'png' ? 1 : 0.85,
     base64: true,
   });
-  if (!saved.base64) return saved.uri;
-  return `data:image/${format};base64,${saved.base64}`;
+  const size = { width: ref.width, height: ref.height };
+  if (!saved.base64) return { uri: saved.uri, ...size };
+  return { uri: `data:image/${format};base64,${saved.base64}`, ...size };
 }

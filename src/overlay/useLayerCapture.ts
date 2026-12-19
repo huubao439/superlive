@@ -3,7 +3,6 @@ import type { HostInstance, LayoutChangeEvent } from 'react-native';
 
 import { captureLayer, releaseLayerCapture } from '../lib/capture';
 import { useOverlayImageStore } from '../store/overlayImageStore';
-import type { LayerId } from './types';
 
 type CaptureState = {
   view: HostInstance | null;
@@ -17,7 +16,7 @@ type CaptureState = {
  * Captures one layer. Captures for a layer never overlap: a change that arrives while a capture
  * is running queues exactly one more, which then sees the latest content.
  */
-async function captureNow(id: LayerId, st: CaptureState): Promise<void> {
+async function captureNow(id: string, st: CaptureState): Promise<void> {
   if (st.busy) {
     st.pending = true;
     return;
@@ -46,7 +45,7 @@ async function captureNow(id: LayerId, st: CaptureState): Promise<void> {
  * Captures a hidden overlay view to PNG whenever `content` changes (compared by identity),
  * when its size changes, or when an image inside it finishes loading.
  */
-export function useLayerCapture(id: LayerId, content: unknown) {
+export function useLayerCapture(id: string, content: unknown) {
   const state = useRef<CaptureState>({
     view: null,
     size: null,

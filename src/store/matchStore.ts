@@ -11,10 +11,16 @@ import {
   type ClockState,
   type Period,
 } from '../match/clock';
+import { DEFAULT_SETUP } from '../overlay/defaults';
+import type { MatchSetup, Team } from '../overlay/types';
 
 export type Side = 'home' | 'away';
 
 type MatchState = {
+  /** Teams, tournament and half length (shared by all scoreboards and HTML overlays). */
+  setup: MatchSetup;
+  updateSetup: (patch: Partial<Omit<MatchSetup, 'home' | 'away'>>) => void;
+  updateTeam: (side: Side, patch: Partial<Team>) => void;
   homeScore: number;
   awayScore: number;
   period: Period;
@@ -47,6 +53,10 @@ export const useMatchStore = create<MatchState>()(
   persist(
     (set, get) => ({
       ...initial,
+      setup: DEFAULT_SETUP,
+      updateSetup: (patch) => set((s) => ({ setup: { ...s.setup, ...patch } })),
+      updateTeam: (side, patch) =>
+        set((s) => ({ setup: { ...s.setup, [side]: { ...s.setup[side], ...patch } } })),
       changeScore: (side, delta) =>
         set((s) =>
           side === 'home'
@@ -68,9 +78,12 @@ export const useMatchStore = create<MatchState>()(
     }),
     {
       name: 'superlive.match',
-      version: 1,
+      version: 2,
+      // v1 had no setup (teams lived in overlay presets): start from the defaults.
+      migrate: (state) => ({ setup: DEFAULT_SETUP, ...(state as object) }) as MatchState,
       storage: persistStorage,
       partialize: (s) => ({
+        setup: s.setup,
         homeScore: s.homeScore,
         awayScore: s.awayScore,
         period: s.period,

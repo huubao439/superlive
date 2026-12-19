@@ -1,0 +1,187 @@
+import { engine } from '../engine';
+import { useFacebookStore } from '../store/facebookStore';
+import {
+  createFacebookApi,
+  splitStreamUrl,
+  type FacebookLiveVideo,
+  type FacebookPage,
+  type FacebookPrivacy,
+  type FacebookTarget,
+} from './api';
+import { endFacebookLive, ensureFacebookLive } from './session';
+import { clearFacebookToken, getFacebookToken } from './tokens';
+
+/**
+ * App-level Facebook operations: glue between the Graph API, the engine and the Facebook store.
+ * Page access tokens and the ingest key are kept in memory only, never persisted.
+ */
+export const facebookApi = createFacebookApi(getFacebookToken);
+
+const store = () => useFacebookStore.getState();
+let pages: FacebookPage[] = [];
+let ingest: { server: string; key: string } | null = null;
+let generation = 0;
+
+/** Reads the signed-in user and the Pages they manage. */
+export async function loadFacebookAccount(): Promise<{ pages: FacebookPage[] }> {
+  const me = await facebookApi.getMe();
+  store().setAccount(me);
+  pages = await facebookApi.getPages().catch(() => []);
+  const target = store().target;
+  const stillValid =
+    target &&
+    (target.kind === 'profile' ? target.id === me.id : pages.some((p) => p.id === target.id));
+  if (!stillValid)
+    store().setTarget({ kind: 'profile', id: me.id, name: me.name, pictureUrl: me.pictureUrl });
+  return { pages };
+}
+
+export function facebookPages(): FacebookPage[] {
+  return pages;
+}
+
+/** The token to act as this target: the Page's own token, or the user token for the profile. */
+async function tokenFor(target: FacebookTarget): Promise<string | undefined> {
+  if (target.kind === 'profile') return undefined;
+  let page = pages.find((p) => p.id === target.id);
+  if (!page) {
+    pages = await facebookApi.getPages();
+    page = pages.find((p) => p.id === target.id);
+  }
+  if (!page)
+    throw new Error(`You no longer manage the Page "${target.name}". Pick another target.`);
+  return page.accessToken;
+}
+
+export async function listFacebookEvents(target: FacebookTarget): Promise<FacebookLiveVideo[]> {
+  return facebookApi.listLiveVideos(target.id, await tokenFor(target));
+}
+
+export async function createFacebookEvent(
+  target: FacebookTarget,
+  opts: { title: string; description?: string; privacy?: FacebookPrivacy; scheduledAt?: number },
+): Promise<FacebookLiveVideo> {
+  return facebookApi.createLiveVideo(target, opts, await tokenFor(target));
+}
+
+export async function deleteFacebookEvent(target: FacebookTarget, id: string): Promise<void> {
+  await facebookApi.deleteLiveVideo(id, await tokenFor(target));
+}
+
+/** Streams to a live video and publishes it once Facebook receives the video. */
+export async function startFacebookLive(
+  target: FacebookTarget,
+  video: Pick<FacebookLiveVideo, 'id' | 'title'>,
+): Promise<void> {
+  const open = store().current;
+  if (open && open.liveVideoId !== video.id) {
+    throw new Error(
+      'Another Facebook live video from an earlier stream is still open. End it from the Live screen first.',
+    );
+  }
+  const token = await tokenFor(target);
+  // Read the address fresh: it is only valid for this live video.
+  const fresh = await facebookApi.getLiveVideo(video.id, token);
+  if (!fresh.secureStreamUrl)
+    throw new Error('Facebook did not return a stream address for this live video.');
+  ingest = splitStreamUrl(fresh.secureStreamUrl);
+  store().setCurrent({
+    liveVideoId: video.id,
+    target,
+    title: video.title || fresh.title,
+    permalinkUrl: fresh.permalinkUrl,
+    phase: 'starting',
+  });
+  try {
+    await engine.startStream(ingest.server, ingest.key);
+  } catch (e) {
+    store().setCurrent(null);
+    ingest = null;
+    throw e;
+  }
+  void superviseGoLive();
+}
+
+export async function retryFacebookLive(): Promise<void> {
+  if (!ingest) {
+    throw new Error(
+      'The stream address is no longer in memory (the app was restarted). Pick the live video again from the Facebook page.',
+    );
+  }
+  store().patchCurrent({ phase: 'starting', message: undefined });
+  await engine.startStream(ingest.server, ingest.key);
+  void superviseGoLive();
+}
+
+export function canRetryFacebookLive(): boolean {
+  return ingest !== null;
+}
+
+export async function endFacebookBroadcast(): Promise<void> {
+  const current = store().current;
+  if (!current) return;
+  generation += 1;
+  store().patchCurrent({ phase: 'ending' });
+  try {
+    const outcome = await endFacebookLive(
+      facebookApi,
+      current.liveVideoId,
+      await tokenFor(current.target),
+    );
+    store().setLast({
+      title: current.title,
+      permalinkUrl: current.permalinkUrl,
+      outcome,
+      endedAt: Date.now(),
+    });
+  } catch (e) {
+    store().setLast({
+      title: current.title,
+      permalinkUrl: current.permalinkUrl,
+      outcome: 'error',
+      message: `Could not end the live video: ${e instanceof Error ? e.message : String(e)}. End it on Facebook.`,
+      endedAt: Date.now(),
+    });
+  }
+  store().setCurrent(null);
+  ingest = null;
+}
+
+async function superviseGoLive(): Promise<void> {
+  const gen = ++generation;
+  const current = store().current;
+  if (!current) return;
+  try {
+    const token = await tokenFor(current.target);
+    // Give Facebook a moment to receive the first video before publishing.
+    await new Promise((r) => setTimeout(r, 3000));
+    const result = await ensureFacebookLive(facebookApi, current.liveVideoId, token, {
+      cancelled: () => gen !== generation || !store().current,
+    });
+    if (gen !== generation) return;
+    if (result === 'live') {
+      const video = await facebookApi.getLiveVideo(current.liveVideoId, token).catch(() => null);
+      store().patchCurrent({
+        phase: 'live',
+        message: undefined,
+        permalinkUrl: video?.permalinkUrl ?? current.permalinkUrl,
+      });
+    } else if (result === 'timeout') {
+      store().patchCurrent({
+        phase: 'waiting',
+        message:
+          "Facebook hasn't published the live video yet. The video is being sent; check it on Facebook.",
+      });
+    }
+  } catch (e) {
+    if (gen !== generation) return;
+    store().patchCurrent({ phase: 'waiting', message: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+export async function signOutFacebook(): Promise<void> {
+  await clearFacebookToken();
+  pages = [];
+  store().setAccount(null);
+  store().setTarget(null);
+}

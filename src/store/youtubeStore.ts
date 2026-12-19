@@ -18,7 +18,7 @@ export type CurrentBroadcast = {
 export type LastBroadcast = {
   watchUrl: string;
   title: string;
-  outcome: 'completed' | 'deleted' | 'error';
+  outcome: 'completed' | 'notLive' | 'error';
   message?: string;
   endedAt: number;
 };
@@ -52,7 +52,8 @@ export const useYouTubeStore = create<YouTubeState>()(
     }),
     {
       name: 'superlive.youtube',
-      version: 1,
+      version: 2,
+      migrate: (state) => ({ ...(state as object), last: null }) as YouTubeState,
       storage: persistStorage,
       partialize: (s) => ({
         account: s.account,
@@ -63,6 +64,3 @@ export const useYouTubeStore = create<YouTubeState>()(
     },
   ),
 );
-
-/** Destination id for "my signed-in YouTube channel" (a new broadcast per Go Live). */
-export const YOUTUBE_ACCOUNT_DESTINATION = 'youtube-account';

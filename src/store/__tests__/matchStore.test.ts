@@ -46,3 +46,17 @@ describe('matchStore', () => {
     expect(useMatchStore.getState().addedMin).toBe(30);
   });
 });
+
+describe('match setup', () => {
+  it('edits teams and keeps them across a new match', () => {
+    const s = useMatchStore.getState();
+    s.updateTeam('home', { name: 'Tigers', code: 'TIG' });
+    s.updateSetup({ tournament: 'Cup', halfLengthMin: 30 });
+    s.changeScore('home', 1);
+    s.newMatch();
+    const after = useMatchStore.getState();
+    expect(after.homeScore).toBe(0);
+    expect(after.setup.home).toMatchObject({ name: 'Tigers', code: 'TIG' });
+    expect(after.setup).toMatchObject({ tournament: 'Cup', halfLengthMin: 30 });
+  });
+});

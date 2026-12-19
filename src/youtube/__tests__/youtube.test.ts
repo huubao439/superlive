@@ -1,14 +1,24 @@
 import { createYouTubeApi, YouTubeError } from '../api';
 import {
-  createYouTubeLive,
+  createYouTubeEvent,
   defaultBroadcastTitle,
   endYouTubeLive,
   ensureYouTubeLive,
+  prepareYouTubeEvent,
 } from '../session';
 import { fakeYouTube } from '../testing/fakeYouTube';
 
 const token = async () => 'tok';
 const noSleep = async () => undefined;
+
+/** Create an event and get it ready to stream (what Create Event + Go live do). */
+async function createYouTubeLive(
+  api: ReturnType<typeof createYouTubeApi>,
+  opts: { title: string; privacy: 'public' | 'unlisted' | 'private'; now?: Date },
+) {
+  const event = await createYouTubeEvent(api, opts);
+  return prepareYouTubeEvent(api, event);
+}
 
 describe('YouTube API client', () => {
   it('reads the signed-in channel with the bearer token', async () => {
@@ -32,7 +42,9 @@ describe('YouTube API client', () => {
       failOn: { path: 'POST liveBroadcasts', status: 403, reason: 'liveStreamingNotEnabled' },
     });
     const api = createYouTubeApi(token, yt.fetchImpl);
-    const err = await createYouTubeLive(api, { title: 'x', privacy: 'public' }).catch((e) => e);
+    const err = await createYouTubeLive(api, { title: 'x', privacy: 'public' }).catch(
+      (e: unknown) => e,
+    );
     expect(err).toBeInstanceOf(YouTubeError);
     expect((err as YouTubeError).reason).toBe('liveStreamingNotEnabled');
     expect((err as Error).message).toContain('youtube.com/features');
@@ -80,17 +92,48 @@ describe('creating a broadcast', () => {
     });
     expect(yt.calls[2]?.query).toMatchObject({ id: live.broadcastId, streamId: live.streamId });
   });
-
-  it('deletes the broadcast again if the stream cannot be created', async () => {
-    const yt = fakeYouTube({
-      failOn: { path: 'POST liveStreams', status: 403, reason: 'userRequestsExceedRateLimit' },
-    });
+  it('lists upcoming and live events and reuses a bound stream', async () => {
+    const yt = fakeYouTube();
     const api = createYouTubeApi(token, yt.fetchImpl);
-    await expect(createYouTubeLive(api, { title: 'x', privacy: 'public' })).rejects.toThrow(
-      'API limit',
-    );
-    expect(yt.calls.at(-1)).toMatchObject({ method: 'DELETE', path: 'liveBroadcasts' });
-    expect(yt.broadcasts.size).toBe(0);
+    const later = await createYouTubeEvent(api, {
+      title: 'Later',
+      privacy: 'public',
+      scheduledStartTime: '2026-12-20T10:00:00.000Z',
+    });
+    const soon = await createYouTubeEvent(api, {
+      title: 'Soon',
+      privacy: 'unlisted',
+      scheduledStartTime: '2026-12-19T10:00:00.000Z',
+    });
+    const events = await api.listEvents();
+    expect(events.map((e) => e.title)).toEqual(['Soon', 'Later']);
+    expect(events[0]).toMatchObject({ id: soon.id, privacy: 'unlisted', lifeCycleStatus: 'ready' });
+
+    const first = await prepareYouTubeEvent(api, later);
+    const again = await prepareYouTubeEvent(api, (await api.getEvent(later.id))!);
+    expect(again.streamId).toBe(first.streamId);
+    expect(again.streamKey).toBe(first.streamKey);
+    expect(yt.calls.filter((c) => c.method === 'POST' && c.path === 'liveStreams')).toHaveLength(1);
+  });
+
+  it('sends description, made-for-kids and the scheduled time', async () => {
+    const yt = fakeYouTube();
+    const api = createYouTubeApi(token, yt.fetchImpl);
+    await createYouTubeEvent(api, {
+      title: 'Cup final',
+      description: 'Live from the pitch',
+      privacy: 'public',
+      madeForKids: true,
+      scheduledStartTime: '2026-12-24T18:00:00.000Z',
+    });
+    expect(yt.calls[0]?.body).toMatchObject({
+      snippet: {
+        title: 'Cup final',
+        description: 'Live from the pitch',
+        scheduledStartTime: '2026-12-24T18:00:00.000Z',
+      },
+      status: { privacyStatus: 'public', selfDeclaredMadeForKids: true },
+    });
   });
 });
 
@@ -120,6 +163,18 @@ describe('going live', () => {
     expect(yt.broadcasts.get(live.broadcastId)?.life).toBe('live');
   });
 
+  it('passes through testing when the event has a monitor stream', async () => {
+    const yt = fakeYouTube({ autoStart: false, monitorStream: true });
+    const api = createYouTubeApi(token, yt.fetchImpl);
+    const live = await createYouTubeLive(api, { title: 'x', privacy: 'public' });
+    yt.startIngest(live.streamId);
+    await expect(ensureYouTubeLive(api, live, { sleep: noSleep })).resolves.toBe('live');
+    const statuses = yt.calls
+      .filter((c) => c.path === 'liveBroadcasts/transition')
+      .map((c) => c.query.broadcastStatus);
+    expect(statuses).toEqual(['live', 'testing', 'live']);
+  });
+
   it('gives up after the timeout when no video arrives', async () => {
     const yt = fakeYouTube();
     const api = createYouTubeApi(token, yt.fetchImpl);
@@ -147,13 +202,13 @@ describe('ending', () => {
     expect(yt.broadcasts.get(live.broadcastId)?.life).toBe('complete');
   });
 
-  it('deletes a broadcast that never went live', async () => {
+  it('leaves an event that never went live, so it can be used again', async () => {
     const yt = fakeYouTube();
     const api = createYouTubeApi(token, yt.fetchImpl);
     const live = await createYouTubeLive(api, { title: 'x', privacy: 'public' });
-    await expect(endYouTubeLive(api, live)).resolves.toBe('deleted');
-    expect(yt.broadcasts.size).toBe(0);
-    expect(yt.streams.size).toBe(0);
+    await expect(endYouTubeLive(api, live)).resolves.toBe('notLive');
+    expect(yt.broadcasts.get(live.broadcastId)?.life).toBe('ready');
+    expect(yt.calls.some((c) => c.method === 'DELETE')).toBe(false);
   });
 
   it('treats an already-complete broadcast as done', async () => {

@@ -8,7 +8,7 @@ import { OverlayCaptureHost } from '../overlay/OverlayCaptureHost';
 import { useEngineOverlaySync } from '../overlay/useEngineOverlaySync';
 import { colors } from '../theme';
 
-// Web: when this page is the Google sign-in popup, pass the result back to the app and close it.
+// Web: when this page is the Google / Facebook sign-in popup, pass the result back to the app and close it.
 WebBrowser.maybeCompleteAuthSession();
 
 export default function RootLayout() {
@@ -20,20 +20,15 @@ export default function RootLayout() {
       <StatusBar style="light" />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: colors.surface },
-          headerTintColor: colors.text,
-          headerUserInterfaceStyle: 'dark',
+          headerShown: false,
           contentStyle: { backgroundColor: colors.bg },
+          animation: 'slide_from_right',
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'SuperLive' }} />
-        <Stack.Screen name="destinations" options={{ title: 'Destinations' }} />
-        <Stack.Screen name="overlay-editor" options={{ title: 'Overlay Editor' }} />
-        <Stack.Screen name="go-live" options={{ title: 'Go Live' }} />
-        <Stack.Screen name="live-control" options={{ title: 'Live Control' }} />
-        <Stack.Screen name="oauthredirect" options={{ title: 'Signing in' }} />
+        <Stack.Screen name="live" options={{ animation: 'fade' }} />
+        <Stack.Screen name="overlays/[id]" options={{ animation: 'fade' }} />
       </Stack>
-      {/* Off-screen overlay renderer: captures scoreboard/logo/banner/ticker/poster to PNGs. */}
+      {/* Off-screen overlay renderer: turns every overlay in the library into a PNG. */}
       <OverlayCaptureHost />
     </View>
   );

@@ -4,6 +4,9 @@ import * as ImagePicker from 'expo-image-picker';
 
 import { newId } from './id';
 
+/** A picked image and its size in pixels after downscaling. */
+export type PickedImage = { uri: string; width: number; height: number };
+
 export type PickImageOptions = {
   /** Longest side in px after downscaling. */
   maxSize: number;
@@ -14,9 +17,12 @@ export type PickImageOptions = {
 /**
  * Picks an image from the gallery, downscales it and copies it into the app's documents folder
  * so it survives app restarts (picker results live in a temporary cache).
- * Returns a file:// URI, or null if the user cancelled.
+ * Returns a file:// URI with the image size, or null if the user cancelled.
  */
-export async function pickImage({ maxSize, format }: PickImageOptions): Promise<string | null> {
+export async function pickImage({
+  maxSize,
+  format,
+}: PickImageOptions): Promise<PickedImage | null> {
   const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
   if (result.canceled || !result.assets[0]) return null;
   const asset = result.assets[0];
@@ -39,5 +45,5 @@ export async function pickImage({ maxSize, format }: PickImageOptions): Promise<
   dir.create({ idempotent: true, intermediates: true });
   const dest = new File(dir, `${newId()}.${format === 'png' ? 'png' : 'jpg'}`);
   await new File(saved.uri).copy(dest, { overwrite: true });
-  return dest.uri;
+  return { uri: dest.uri, width: ref.width, height: ref.height };
 }

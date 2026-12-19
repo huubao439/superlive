@@ -1,0 +1,336 @@
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+
+import {
+  IconWell,
+  Page,
+  RedButton,
+  ScreenHeader,
+  kitStyles,
+  type IconName,
+} from '../components/kit';
+import { formatLong, PlatformIcon, PLATFORM_COLORS } from '../features/platforms/components';
+import { useLiveSettingsStore } from '../store/liveSettingsStore';
+import { describeTarget, useLiveTargetStore, type LiveTarget } from '../store/liveTargetStore';
+import { useMatchStore } from '../store/matchStore';
+import { useOverlayStore } from '../store/overlayStore';
+import { QUALITY_IDS, QUALITY_PRESETS } from '../stream/quality';
+import { colors, radius, spacing } from '../theme';
+
+const QUALITY_BADGE: Record<string, string> = { '480p30': 'SD', '720p30': 'HD', '1080p30': 'FHD' };
+
+/** Watch link to share before going live, when the platform gives one up front. */
+function watchLink(t: LiveTarget): string | null {
+  return t.kind === 'youtube' ? `https://youtu.be/${t.broadcastId}` : null;
+}
+
+function startTime(t: LiveTarget): number | null {
+  if (t.kind === 'youtube' && t.scheduledStartTime) return Date.parse(t.scheduledStartTime);
+  if (t.kind === 'facebook' && t.plannedStartTime) return t.plannedStartTime;
+  return null;
+}
+
+/** Stream setup: what goes out (camera or test pattern) and the stream's tools; then Next. */
+export default function SetupScreen() {
+  const target = useLiveTargetStore((s) => s.target);
+  const { quality, orientation, source, setQuality, setOrientation, setSource } =
+    useLiveSettingsStore();
+  const overlays = useOverlayStore((s) => s.overlays);
+  const setup = useMatchStore((s) => s.setup);
+
+  if (!target) {
+    return (
+      <Page header={<ScreenHeader title="Stream setup" />}>
+        <Text style={kitStyles.muted}>Choose where to go live first.</Text>
+        <RedButton label="Choose a platform" onPress={() => router.replace('/')} />
+      </Page>
+    );
+  }
+  const t = describeTarget(target);
+  const link = watchLink(target);
+  const when = startTime(target);
+  const preset = QUALITY_PRESETS[quality];
+  const shown = overlays.filter((o) => o.visible).length;
+  const nextQuality = () =>
+    setQuality(QUALITY_IDS[(QUALITY_IDS.indexOf(quality) + 1) % QUALITY_IDS.length]!);
+
+  return (
+    <View style={styles.root}>
+      <Page
+        maxWidth={720}
+        background="#1A1A1A"
+        header={
+          <ScreenHeader
+            title={t.title}
+            right={
+              <>
+                {link ? (
+                  <Pressable
+                    onPress={() => void Share.share({ message: link, url: link })}
+                    hitSlop={10}
+                    accessibilityLabel="Share watch link"
+                    testID="setup-share"
+                  >
+                    <Ionicons name="share-outline" size={28} color={colors.text} />
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  onPress={() => router.push('/settings')}
+                  hitSlop={10}
+                  accessibilityLabel="Settings"
+                >
+                  <Ionicons name="settings-outline" size={28} color={colors.text} />
+                </Pressable>
+              </>
+            }
+          />
+        }
+        footer={<RedButton label="Next" onPress={() => router.push('/live')} testID="setup-next" />}
+        contentStyle={{ paddingHorizontal: 0, gap: 0 }}
+      >
+        <View style={styles.status} testID="setup-target">
+          <View style={styles.statusRow}>
+            <PlatformIcon platform={t.platform} size={22} color={PLATFORM_COLORS[t.platform]} />
+            <Text style={styles.statusTitle}>Getting ready to stream</Text>
+          </View>
+          <Text style={styles.statusSub}>
+            {when ? formatLong(when) : t.detail}
+            {link ? ` · ${link.replace('https://', '')}` : ''}
+          </Text>
+        </View>
+
+        <View style={styles.sheet}>
+          <View style={styles.sources}>
+            <SourceRow
+              icon="camera-outline"
+              color="#FFFFFF"
+              label="Stream Camera"
+              selected={source === 'camera'}
+              onPress={() => setSource('camera')}
+              testID="source-camera"
+            />
+            <SourceRow
+              icon="color-palette-outline"
+              color="#A78BFA"
+              label="Test Pattern"
+              selected={source === 'testPattern'}
+              onPress={() => setSource('testPattern')}
+              testID="source-testPattern"
+            />
+          </View>
+
+          <View style={styles.tools}>
+            <Tool
+              label={orientation === 'landscape' ? 'Landscape' : 'Portrait'}
+              onPress={() => setOrientation(orientation === 'landscape' ? 'portrait' : 'landscape')}
+              testID="setup-orientation"
+              glyph={
+                <View
+                  style={[
+                    styles.frameIcon,
+                    orientation === 'landscape'
+                      ? { width: 36, height: 22 }
+                      : { width: 22, height: 34 },
+                  ]}
+                />
+              }
+            />
+            <Tool
+              label="Video Quality"
+              sub={preset.label}
+              onPress={nextQuality}
+              testID="setup-quality"
+              glyph={<BoxText text={QUALITY_BADGE[quality] ?? preset.label} />}
+            />
+            <Tool
+              label="FPS"
+              sub={`${preset.bitrateKbps / 1000} Mbps`}
+              testID="setup-config"
+              glyph={<BoxText text={String(preset.fps)} />}
+            />
+            <Tool
+              label="Overlay"
+              sub={`${shown} on`}
+              icon="layers-outline"
+              onPress={() => router.push('/overlays')}
+              testID="setup-overlays"
+            />
+            <Tool
+              label="Teams"
+              sub={`${setup.home.code} v ${setup.away.code}`}
+              icon="people-outline"
+              onPress={() => router.push('/teams')}
+              testID="setup-teams"
+            />
+            <Tool
+              label="Links"
+              sub={link ? 'Share' : 'After live'}
+              icon="link-outline"
+              onPress={link ? () => void Share.share({ message: link, url: link }) : undefined}
+              testID="setup-links"
+            />
+            <Tool
+              label="Stream keys"
+              icon="key-outline"
+              onPress={() => router.push('/destinations')}
+            />
+            <Tool
+              label="Change"
+              sub="event"
+              icon="swap-horizontal-outline"
+              onPress={() => router.back()}
+            />
+          </View>
+        </View>
+      </Page>
+    </View>
+  );
+}
+
+function SourceRow({
+  icon,
+  color,
+  label,
+  selected,
+  onPress,
+  testID,
+}: {
+  icon: IconName;
+  color: string;
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected, checked: selected }}
+      testID={testID}
+      style={({ pressed }) => [styles.source, pressed && { backgroundColor: colors.surface }]}
+    >
+      <IconWell icon={icon} color={color} size={56} />
+      <Text style={styles.sourceLabel}>{label}</Text>
+      <View style={[styles.radio, selected && styles.radioOn]}>
+        {selected ? <View style={styles.radioDot} /> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+function Tool({
+  label,
+  sub,
+  icon,
+  glyph,
+  onPress,
+  testID,
+}: {
+  label: string;
+  sub?: string;
+  icon?: IconName;
+  glyph?: React.ReactNode;
+  onPress?: () => void;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole="button"
+      accessibilityLabel={sub ? `${label}: ${sub}` : label}
+      testID={testID}
+      style={({ pressed }) => [styles.tool, pressed && { opacity: 0.6 }]}
+    >
+      <View style={styles.toolGlyph}>
+        {glyph ?? (icon ? <Ionicons name={icon} size={34} color={colors.text} /> : null)}
+      </View>
+      <Text style={styles.toolLabel} numberOfLines={1}>
+        {label}
+      </Text>
+      {sub ? (
+        <Text style={styles.toolSub} numberOfLines={1}>
+          {sub}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function BoxText({ text }: { text: string }) {
+  return (
+    <View style={styles.boxText}>
+      <Text style={styles.boxTextLabel}>{text}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#1A1A1A' },
+  status: {
+    marginHorizontal: spacing.lg,
+    backgroundColor: colors.bg,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  statusTitle: { color: colors.text, fontSize: 21, fontWeight: '700' },
+  statusSub: { color: colors.textMuted, fontSize: 16 },
+  sheet: {
+    marginTop: spacing.lg,
+    backgroundColor: colors.bg,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xl,
+    paddingBottom: spacing.xl,
+    gap: spacing.xl,
+    minHeight: 560,
+  },
+  sources: { gap: spacing.md },
+  source: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+  },
+  sourceLabel: { flex: 1, color: colors.text, fontSize: 20 },
+  radio: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#4A1010',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioOn: { borderColor: colors.accent },
+  radioDot: { width: 16, height: 16, borderRadius: 8, backgroundColor: colors.accent },
+  tools: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    backgroundColor: '#0A0A0A',
+    borderRadius: radius.lg,
+    paddingVertical: spacing.md,
+    rowGap: spacing.md,
+  },
+  tool: { width: '25%', alignItems: 'center', gap: 6, paddingVertical: spacing.sm },
+  toolGlyph: { height: 40, alignItems: 'center', justifyContent: 'center' },
+  toolLabel: { color: colors.text, fontSize: 14 },
+  toolSub: { color: colors.textMuted, fontSize: 12, marginTop: -4 },
+  frameIcon: { borderWidth: 2, borderColor: colors.text, borderRadius: 3 },
+  boxText: {
+    borderWidth: 2,
+    borderColor: colors.text,
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  boxTextLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
+});

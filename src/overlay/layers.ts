@@ -1,30 +1,30 @@
 import type { OverlayLayer } from '../engine';
 import { layerRect, type Orientation, type Size } from './geometry';
-import { LAYER_IDS, type LayerId, type OverlayPreset } from './types';
+import type { Overlay } from './types';
 
 export type LayerImage = { uri: string } & Size;
-export type LayerImages = Partial<Record<LayerId, LayerImage>>;
+/** Latest captured PNG per overlay id. */
+export type LayerImages = Record<string, LayerImage | undefined>;
 
-/** Converts the preset layout + captured PNGs into the engine's layer list. */
+/** Converts the overlay library + captured PNGs into the engine's layer list (bottom to top). */
 export function buildOverlayLayers(
-  preset: OverlayPreset,
+  overlays: Overlay[],
   images: LayerImages,
   orientation: Orientation,
 ): OverlayLayer[] {
   const layers: OverlayLayer[] = [];
-  LAYER_IDS.forEach((id, index) => {
-    const img = images[id];
+  overlays.forEach((o, index) => {
+    const img = images[o.id];
     if (!img) return;
-    const layout = preset.layout[id];
-    const rect = layerRect(layout, img, orientation);
+    const rect = layerRect(o.layout, img, orientation);
     const layer: OverlayLayer = {
-      id,
+      id: o.id,
       uri: img.uri,
       ...rect,
-      visible: layout.visible,
+      visible: o.visible,
       zIndex: index + 1,
     };
-    if (id === 'ticker') layer.scroll = { speed: preset.ticker.speed };
+    if (o.kind === 'ticker') layer.scroll = { speed: o.speed };
     layers.push(layer);
   });
   return layers;
