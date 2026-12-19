@@ -2,7 +2,7 @@
 
 Stream a phone camera live to YouTube and Facebook with broadcast overlays (scoreboard, logo, banner, posters) burned into the video. Built for amateur football matches streamed from one iPhone.
 
-**Status: M1 built (overlays and all screens, web mock engine).** The iOS engine (M3) is next; Android is on hold.
+**Status: M3 built (iOS engine on HaishinKit; compiles in CI, awaiting device test).** M1 overlays and screens work on web; Android is on hold.
 
 | Layer               | Version                                                                      |
 | ------------------- | ---------------------------------------------------------------------------- |
@@ -113,11 +113,13 @@ npm run build:ios -- devclient    # Debug dev client: loads JS from Metro on you
 
 The script checks that the git tree is clean, pushes, triggers the workflow, follows the run live, and downloads the IPA into `.\dist\`. You can also start it from the GitHub **Actions** tab (**iOS build** → **Run workflow**), or push a tag `v*` for a release build.
 
+**Without the `gh` CLI:** open the repo's **Actions** tab, click the latest green **iOS build (unsigned IPA)** run, and download the IPA zip under **Artifacts** at the bottom of the run page (you must be signed in to GitHub). Unzip it to get the `.ipa`.
+
 **About cost:**
 
 - On a public repo, standard macOS runners are free.
 - On a private repo, macOS minutes count 10× against the free quota of about 2,000 minutes, which leaves roughly 200 macOS minutes a month.
-- Builds are manual only, and CocoaPods is cached. The cheap Linux `ci.yml` (typecheck, lint, tests) runs on every push.
+- Builds run by hand, on `v*` tags, and on pushes to `master` that change `modules/superlive-engine/ios/**`. CocoaPods and Swift packages are cached. The cheap Linux `ci.yml` (typecheck, lint, tests) runs on every push.
 
 **Which variant to use:**
 
@@ -132,7 +134,7 @@ The script checks that the git tree is clean, pushes, triggers the workflow, fol
 4. On the iPhone, the first time only:
    - **Settings → Privacy & Security → Developer Mode → On.** This needs iOS 16 or later; the phone restarts. The switch appears only after the first sideloaded install.
    - **Settings → General → VPN & Device Management** → tap your Apple ID → **Trust**.
-5. Open **SuperLive**. The Home screen should show **hello from Swift**.
+5. Open **SuperLive**. The Home screen should show **hello from Swift + HaishinKit 2.3**.
 
 **Free Apple ID limits:**
 

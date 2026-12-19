@@ -156,7 +156,7 @@ Show the watch URL afterwards. Don't use the deprecated default/persistent broad
   - ✅ Done when a whole fake match flow runs in Chrome.
 - **M2 – Android engine:** RootEncoder preview, camera or test pattern source, overlays burned in, start/stop RTMP(S), switch camera, mute, zoom, status and stats events, foreground service.
   - ✅ Done when the emulator streams with scoreboard and logo to MediaMTX and to a private YouTube stream.
-- **M3 – iOS engine:** the HaishinKit implementation of the same API.
+- **M3 – iOS engine (built):** the HaishinKit implementation of the same API.
   - ✅ Done when the iPhone streams with overlays to MediaMTX and YouTube over Wi-Fi and 4G for 15 minutes without problems.
 - **M4 – Reliability:** reconnect, adaptive bitrate, background handling, battery and heat warnings.
 - **M5 – YouTube OAuth flow** (Phase B).
