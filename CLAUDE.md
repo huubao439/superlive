@@ -2,7 +2,7 @@
 
 ## Working agreement
 
-- The full build brief is milestone-gated (M0 scaffold → M1 overlays/web → M2 Android engine → M3 iOS engine → M4 reliability → M5 YouTube OAuth → M6 Facebook Login → M7 polish).
+- The full build brief is in `docs/BRIEF.md`: read it before starting any milestone. It is milestone-gated (M0 scaffold → M1 overlays/web → M2 Android engine → M3 iOS engine → M4 reliability → M5 YouTube OAuth → M6 Facebook Login → M7 polish).
 - Work one milestone at a time. After each one, give a short verification checklist and stop for the owner's OK.
 - Owner is on Windows with no Mac and no paid Apple account; iOS is built by GitHub Actions and sideloaded (see README §5–6).
 - Check current library docs before coding (Expo SDK 58, RootEncoder 2.8.x, HaishinKit 2.3.x, react-native-view-shot, YouTube Live API, Facebook Live API). Do not write HaishinKit code from memory.
