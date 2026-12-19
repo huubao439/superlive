@@ -1,8 +1,13 @@
 # Builds an UNSIGNED iOS .ipa on a GitHub macOS runner (no Mac, no paid Apple account).
 # Install the result with Sideloadly + a free Apple ID (it re-signs the app; expires after 7 days).
 #
-# Trigger manually (Actions tab or scripts/build-ios.ps1) or by pushing a tag v*.
-# It deliberately does NOT run on every push: macOS minutes are expensive.
+# Triggers:
+# - manually (Actions tab or scripts/build-ios.ps1), or a tag v*
+# - a push to master that changes the native iOS engine or this workflow (so native changes are
+#   always compile-checked). It does NOT run for JS-only pushes.
+#
+# On failure, the tail of the pod install / xcodebuild logs is published as error annotations,
+# which are readable without signing in (job logs are not, even on a public repo).
 
 name: iOS build (unsigned IPA)
 
@@ -16,6 +21,10 @@ on:
         default: release
   push:
     tags: ['v*']
+    branches: [master]
+    paths:
+      - 'modules/superlive-engine/ios/**'
+      - '.github/workflows/ios-build.yml'
 
 concurrency:
   group: ios-build-${{ github.ref }}
@@ -29,12 +38,12 @@ env:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - name: Checkout
         uses: actions/checkout@v5
 
-      # HaishinKit 2.3.x (M3) needs Xcode 26+. Pick the newest stable Xcode on the runner.
+      # HaishinKit 2.3.x needs Xcode 26+. Pick the newest stable Xcode on the runner.
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -63,9 +72,19 @@ jobs:
           key: pods-${{ runner.os }}-${{ hashFiles('package-lock.json', 'app.json', 'modules/**/*.podspec') }}
           restore-keys: pods-${{ runner.os }}-
 
+      # Swift packages (HaishinKit) are cloned here instead of DerivedData so they can be cached.
+      - name: Restore Swift package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/spm-packages
+          key: spm-${{ runner.os }}-${{ hashFiles('modules/**/*.podspec') }}
+          restore-keys: spm-${{ runner.os }}-
+
       - name: Pod install
         working-directory: ios
-        run: pod install
+        run: |
+          set -o pipefail
+          pod install 2>&1 | tee "$RUNNER_TEMP/pod-install.log"
 
       - name: Archive (unsigned)
         run: |
@@ -85,7 +104,9 @@ jobs:
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/SuperLive.xcarchive" \
+            -clonedSourcePackagesDirPath "$HOME/spm-packages" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" \
             | if command -v xcbeautify >/dev/null; then xcbeautify --renderer github-actions; else cat; fi
 
       - name: Package IPA
@@ -108,3 +129,21 @@ jobs:
           retention-days: 7
           compression-level: 0 # an .ipa is already a zip
           if-no-files-found: error
+
+      # Publishes the useful part of the logs as annotations (public, unlike job logs).
+      - name: Report failure details
+        if: failure()
+        run: |
+          annotate() { # $1 = title, $2 = file; prints its text as one multi-line error annotation
+            [ -s "$2" ] || return 0
+            body=$(sed -e 's/%/%25/g' -e 's/\r/%0D/g' "$2" | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::error title=$1::$body"
+          }
+          for f in pod-install xcodebuild; do
+            log="$RUNNER_TEMP/$f.log"
+            [ -f "$log" ] || continue
+            grep -E "error:|Error|fatal|\[!\]" "$log" | grep -v "^warning" | tail -n 25 > "$RUNNER_TEMP/$f.errors" || true
+            tail -n 40 "$log" > "$RUNNER_TEMP/$f.tail"
+            annotate "$f errors" "$RUNNER_TEMP/$f.errors"
+            annotate "$f tail" "$RUNNER_TEMP/$f.tail"
+          done
