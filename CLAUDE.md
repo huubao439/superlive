@@ -10,6 +10,7 @@
 
 ## Status
 
+- Repo: https://github.com/huubao439/superlive (public, so macOS Actions minutes are free).
 - M0 (scaffold + pipelines): built 2026-12-19, waiting for on-device verification (web / Android emulator / Sideloadly IPA).
 - Known: `create-expo-module --local` hangs on the owner's Windows machine; write module files by hand from the `expo-module-template-local` package.
 - M3 plan: HaishinKit 2.3.x is SPM-only; add it to `modules/superlive-engine/ios/SuperliveEngine.podspec` via React Native's `spm_dependency`, verified in CI first.
