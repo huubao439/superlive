@@ -40,9 +40,9 @@ The web engine shows your webcam (or a moving test card) with the overlay layers
 To try the reliability features while "live" on web, open the browser console and run:
 
 ```js
-__superliveMock.setNetwork('down')      // also: 'congested', 'ok' (going offline in DevTools works too)
-__superliveMock.setThermal('serious')   // 'nominal' | 'fair' | 'serious' | 'critical'
-__superliveMock.setBattery(0.15, false)  // level 0..1, charging
+__superliveMock.setNetwork('down'); // also: 'congested', 'ok' (going offline in DevTools works too)
+__superliveMock.setThermal('serious'); // 'nominal' | 'fair' | 'serious' | 'critical'
+__superliveMock.setBattery(0.15, false); // level 0..1, charging
 ```
 
 Switching to another browser tab while live shows the "Be right back" card, like leaving the app on iOS.
@@ -191,7 +191,7 @@ With a Google account signed in, Go Live creates a new YouTube broadcast each ti
 1. Open <https://console.cloud.google.com>, create a project (for example **SuperLive**).
 2. **APIs & Services → Library**: search **YouTube Data API v3** and click **Enable**.
 3. **Google Auth Platform** (OAuth consent screen):
-   - **Branding**: app name *SuperLive*, your email as support and developer contact.
+   - **Branding**: app name _SuperLive_, your email as support and developer contact.
    - **Audience**: user type **External**, publishing status **Testing**. Under **Test users**, add the Google account(s) that own your YouTube channel.
    - **Data access**: add the scope `https://www.googleapis.com/auth/youtube`.
 4. **Clients → Create client → iOS**: bundle ID `com.superlive.app`. Copy the **Client ID** (`…apps.googleusercontent.com`).
@@ -199,14 +199,19 @@ With a Google account signed in, Go Live creates a new YouTube broadcast each ti
    - Authorized JavaScript origins: `http://localhost:8081`
    - Authorized redirect URIs: `http://localhost:8081/oauthredirect`
    - Copy the **Client ID**. Ignore the client secret: the app never uses one, so don't paste it anywhere.
-6. Paste both IDs into `app.json`:
+6. Put the IDs where the app can find them (they are not secrets, but stay out of git):
+   - **PC (web testing):** a `.env` file in the project root (gitignored; Expo loads it automatically):
 
-   ```json
-   "extra": { "google": { "iosClientId": "1234-abc.apps.googleusercontent.com", "webClientId": "1234-def.apps.googleusercontent.com" } }
-   ```
+     ```
+     EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=1234-abc.apps.googleusercontent.com
+     EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=1234-def.apps.googleusercontent.com
+     ```
 
-   Client IDs are not secrets (they are inside every app), so committing them is fine. `app.config.js` registers the iOS redirect scheme from the iOS client ID automatically.
-7. Commit and push. A change to `app.json` starts the iOS build; install the new IPA (§6).
+   - **iPhone build:** on GitHub open the repo → **Settings → Secrets and variables → Actions → Variables** tab → **New repository variable**, and add the same two names and values. The workflow passes them into the build.
+
+   `app.config.js` registers the iOS redirect scheme (the reversed iOS client ID) automatically. Alternatively the IDs can go in `app.json` under `extra.google` (`iosClientId`, `webClientId`).
+
+7. Build the iPhone app: GitHub → **Actions → iOS build (unsigned IPA) → Run workflow**, then install the new IPA (§6). Restart `npx expo start` after editing `.env`.
 
 **Using it:** Destinations → **Sign in with Google** → pick the channel's account → allow YouTube access. Then on Go Live choose the channel, set the title and privacy, and start.
 
