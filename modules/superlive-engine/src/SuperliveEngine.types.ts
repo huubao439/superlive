@@ -3,8 +3,12 @@
  * Identical on web (mock), Android (RootEncoder) and iOS (HaishinKit):
  * app code never branches by platform.
  *
- * M0: only `hello()` and `ping()` are implemented natively.
- * The rest of the API is declared here so M1–M3 fill it in without changing callers.
+ * Status: web mock implements everything (M1). iOS fills it in at M3.
+ *
+ * Change from the original brief: `startPreview` takes no view tag. The engine has exactly one
+ * preview surface, the `<EnginePreview />` component, which attaches itself to the engine when it
+ * mounts. That avoids passing React view tags across the bridge (Expo Modules has no documented
+ * way to resolve a tag passed as a plain argument).
  */
 
 export type VideoConfig = {
@@ -18,7 +22,7 @@ export type VideoConfig = {
 
 export type OverlayLayer = {
   id: string;
-  /** Local PNG file URI (file://…) on native, blob:/data: URI on web. */
+  /** Local PNG file URI (file://…) on native, data: URI on web. */
   uri: string;
   /** Position and size as fractions (0..1) of the output frame. */
   x: number;
@@ -27,6 +31,12 @@ export type OverlayLayer = {
   h: number;
   visible: boolean;
   zIndex: number;
+  /**
+   * Optional ticker mode: the image is drawn at height `h` (keeping its aspect ratio), tiled
+   * horizontally inside the x/y/w/h box and scrolled right-to-left at `speed` frame-widths per
+   * second. Used for the banner's scrolling ticker so it does not need re-capturing every frame.
+   */
+  scroll?: { speed: number };
 };
 
 export type StreamStatus = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'failed' | 'stopped';
@@ -48,9 +58,9 @@ export type SuperliveEngineEvents = {
   onStreamStats: (event: StreamStatsEvent) => void;
 };
 
-/** Engine API planned for M1+ (not yet implemented natively). */
 export interface SuperliveEngineApi {
-  startPreview(viewTag: number, config: VideoConfig): Promise<void>;
+  /** Starts the camera (or test pattern) and shows the composited output in `<EnginePreview />`. */
+  startPreview(config: VideoConfig): Promise<void>;
   stopPreview(): Promise<void>;
   startStream(rtmpUrl: string, streamKey: string): Promise<void>;
   stopStream(): Promise<void>;
@@ -58,6 +68,14 @@ export interface SuperliveEngineApi {
   setMicMuted(muted: boolean): void;
   setZoom(level: number): void;
   setBitrate(kbps: number): void;
+  /** Full replace of all overlay layers. */
   setOverlayLayers(layers: OverlayLayer[]): void;
+  /** Fast path: swap one layer's image (scoreboard clock tick) without touching the others. */
   updateOverlayImage(id: string, uri: string): void;
 }
+
+export type EnginePreviewProps = {
+  style?: import('react-native').StyleProp<import('react-native').ViewStyle>;
+  /** Web mock only: show the last engine calls on top of the preview. */
+  showLog?: boolean;
+};

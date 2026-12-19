@@ -66,7 +66,7 @@ type OverlayLayer = { id: string; uri: string /* local PNG */;
                       x: number; y: number; w: number; h: number; /* 0..1 of output frame */
                       visible: boolean; zIndex: number };
 
-startPreview(viewTag, config: VideoConfig): Promise<void>
+startPreview(config: VideoConfig): Promise<void>   // M1: no viewTag; the <EnginePreview /> component attaches itself
 stopPreview(): Promise<void>
 startStream(rtmpUrl: string, streamKey: string): Promise<void>
 stopStream(): Promise<void>
@@ -152,7 +152,7 @@ Show the watch URL afterwards. Don't use the deprecated default/persistent broad
 
 - **M0 – Scaffold and pipelines** (built): Expo TS app with five placeholder screens, navigation, Zustand, ESLint/Prettier, Jest; `superlive-engine` returning "hello" on web/Kotlin/Swift; `ios-build.yml`, `build-ios.ps1`, MediaMTX compose; README.
   - ✅ Done when: web shows "hello from web", the Android emulator shows "hello from Kotlin", and the IPA built in GitHub Actions installs via Sideloadly and shows "hello from Swift".
-- **M1 – Overlay system and all screens (web mode):** the overlay data model, renderer and capture pipeline; overlay editor; presets; live control; destinations manager. The mock engine shows the webcam with layers on top.
+- **M1 – Overlay system and all screens (web mode)** (built): the overlay data model, renderer and capture pipeline; overlay editor; presets; live control; destinations manager. The mock engine shows the webcam with layers on top.
   - ✅ Done when a whole fake match flow runs in Chrome.
 - **M2 – Android engine:** RootEncoder preview, camera or test pattern source, overlays burned in, start/stop RTMP(S), switch camera, mute, zoom, status and stats events, foreground service.
   - ✅ Done when the emulator streams with scoreboard and logo to MediaMTX and to a private YouTube stream.

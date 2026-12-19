@@ -1,12 +1,27 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
-import type { SuperliveEngineEvents } from './SuperliveEngine.types';
+import type { SuperliveEngineApi, SuperliveEngineEvents } from './SuperliveEngine.types';
 
-declare class SuperliveEngineModule extends NativeModule<SuperliveEngineEvents> {
-  /** Synchronous smoke test: "hello from Kotlin" / "hello from Swift". */
+declare class SuperliveEngineModule
+  extends NativeModule<SuperliveEngineEvents>
+  implements SuperliveEngineApi
+{
+  /** Synchronous smoke test: "hello from Swift". */
   hello(): string;
   /** Async smoke test: resolves "pong" and emits onStreamStatus { status: 'idle' }. */
   ping(): Promise<string>;
+
+  // Implemented natively in M3 (iOS). Until then `src/engine` replaces missing ones with no-ops.
+  startPreview: SuperliveEngineApi['startPreview'];
+  stopPreview: SuperliveEngineApi['stopPreview'];
+  startStream: SuperliveEngineApi['startStream'];
+  stopStream: SuperliveEngineApi['stopStream'];
+  switchCamera: SuperliveEngineApi['switchCamera'];
+  setMicMuted: SuperliveEngineApi['setMicMuted'];
+  setZoom: SuperliveEngineApi['setZoom'];
+  setBitrate: SuperliveEngineApi['setBitrate'];
+  setOverlayLayers: SuperliveEngineApi['setOverlayLayers'];
+  updateOverlayImage: SuperliveEngineApi['updateOverlayImage'];
 }
 
 // Loads the native module object through JSI. On web, Metro picks SuperliveEngineModule.web.ts instead.

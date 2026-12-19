@@ -2,7 +2,7 @@
 
 Stream a phone camera live to YouTube and Facebook with broadcast overlays (scoreboard, logo, banner, posters) burned into the video. Built for amateur football matches streamed from one iPhone.
 
-**Status: M0, scaffold and pipelines.** The five screens are placeholders. The engine only answers `hello()`.
+**Status: M1 built (overlays and all screens, web mock engine).** The iOS engine (M3) is next; Android is on hold.
 
 | Layer               | Version                                                                      |
 | ------------------- | ---------------------------------------------------------------------------- |
@@ -35,7 +35,7 @@ npm run web        # same as: npx expo start --web
 
 Chrome opens the app. The Engine card on the Home screen should show **hello from web** and `status: idle (pong from web)`.
 
-From M1 on, the web engine shows your webcam with the overlay layers on top and logs every engine call. It never streams for real.
+The web engine shows your webcam (or a moving test card) with the overlay layers composited on a canvas, and logs every engine call on the Go Live preview. It never streams for real: "Start stream" simulates connecting → live and emits fake stats.
 
 ## 3. Run on the Android emulator (real native module)
 

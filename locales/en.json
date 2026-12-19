@@ -1,6 +1,7 @@
 {
   "ios": {
     "NSCameraUsageDescription": "SuperLive uses the camera to stream your match live.",
-    "NSMicrophoneUsageDescription": "SuperLive uses the microphone to include sound in your live stream."
+    "NSMicrophoneUsageDescription": "SuperLive uses the microphone to include sound in your live stream.",
+    "NSPhotoLibraryUsageDescription": "SuperLive uses your photos for team logos and posters."
   }
 }

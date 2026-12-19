@@ -11,6 +11,9 @@
 ## Status
 
 - Repo: https://github.com/huubao439/superlive (public, so macOS Actions minutes are free).
-- M0 (scaffold + pipelines): built 2026-12-19, waiting for on-device verification (web / Android emulator / Sideloadly IPA).
+- M0 (scaffold + pipelines): built 2026-12-19. Web verified; iOS IPA not yet built (needs `gh auth login`).
+- M1 (overlays + all screens, web mock): built 2026-12-19, verified by a headless-Chrome fake-match run (19 checks) + 31 Jest tests.
+- Android (M2) is on hold at the owner's request: keep the Kotlin stub compiling, no emulator testing.
+- Overlay pipeline: hidden RN views (`src/overlay/OverlayCaptureHost.tsx`) → PNG (html2canvas-pro on web, view-shot on iOS) → `useEngineOverlaySync` → engine. Ticker scrolling is done by the engine (`OverlayLayer.scroll`), M3 must implement it.
 - Known: `create-expo-module --local` hangs on the owner's Windows machine; write module files by hand from the `expo-module-template-local` package.
 - M3 plan: HaishinKit 2.3.x is SPM-only; add it to `modules/superlive-engine/ios/SuperliveEngine.podspec` via React Native's `spm_dependency`, verified in CI first.
