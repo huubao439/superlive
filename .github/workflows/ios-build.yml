@@ -3,8 +3,9 @@
 #
 # Triggers:
 # - manually (Actions tab or scripts/build-ios.ps1), or a tag v*
-# - a push to master that changes the native iOS engine or this workflow (so native changes are
-#   always compile-checked). It does NOT run for JS-only pushes.
+# - a push to master that changes the native iOS engine, the app config (permissions, URL schemes,
+#   Google client IDs) or this workflow, so native changes are always compile-checked. It does NOT
+#   run for JS-only pushes.
 #
 # On failure, the tail of the pod install / xcodebuild logs is published as error annotations,
 # which are readable without signing in (job logs are not, even on a public repo).
@@ -24,6 +25,8 @@ on:
     branches: [master]
     paths:
       - 'modules/superlive-engine/ios/**'
+      - 'app.json'
+      - 'app.config.js'
       - '.github/workflows/ios-build.yml'
 
 concurrency:

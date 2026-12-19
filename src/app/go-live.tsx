@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { Button, Card, SectionTitle, Segmented } from '../components/ui';
+import { Button, Card, Field, SectionTitle, Segmented } from '../components/ui';
 import { engine } from '../engine';
 import { PreviewBox } from '../features/live/PreviewBox';
 import { useEnginePreview } from '../features/live/useEnginePreview';
@@ -11,10 +11,20 @@ import { getStreamKey, useDestinationStore } from '../store/destinationStore';
 import { isStreamActive, useEngineStore } from '../store/engineStore';
 import { useLiveSettingsStore } from '../store/liveSettingsStore';
 import { useMatchStore } from '../store/matchStore';
-import { usePresetStore } from '../store/presetStore';
+import { useActivePreset, usePresetStore } from '../store/presetStore';
+import { useYouTubeStore, YOUTUBE_ACCOUNT_DESTINATION } from '../store/youtubeStore';
 import { PLATFORM_LABELS } from '../stream/destinations';
 import { QUALITY_IDS, QUALITY_PRESETS } from '../stream/quality';
 import { colors, spacing } from '../theme';
+import type { Privacy } from '../youtube/api';
+import { startYouTubeStream } from '../youtube/controller';
+import { defaultBroadcastTitle } from '../youtube/session';
+
+const PRIVACY_OPTIONS: { value: Privacy; label: string }[] = [
+  { value: 'public', label: 'Public' },
+  { value: 'unlisted', label: 'Unlisted' },
+  { value: 'private', label: 'Private' },
+];
 
 export default function GoLiveScreen() {
   const config = useEnginePreview();
@@ -26,6 +36,11 @@ export default function GoLiveScreen() {
   const presets = usePresetStore((s) => s.presets);
   const activeId = usePresetStore((s) => s.activeId);
   const selectPreset = usePresetStore((s) => s.selectPreset);
+  const preset = useActivePreset();
+  const ytAccount = useYouTubeStore((s) => s.account);
+  const privacy = useYouTubeStore((s) => s.privacy);
+  const setPrivacy = useYouTubeStore((s) => s.setPrivacy);
+  const [ytTitle, setYtTitle] = useState<string | null>(null);
   const status = useEngineStore((s) => s.status.status);
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -33,15 +48,26 @@ export default function GoLiveScreen() {
   const wide = width >= 1000;
 
   const destination = destinations.find((d) => d.id === selectedId);
+  const youtubeSelected = selectedId === YOUTUBE_ACCOUNT_DESTINATION && ytAccount !== null;
+  const title =
+    ytTitle ?? defaultBroadcastTitle(preset.scoreboard.home.name, preset.scoreboard.away.name);
 
   const onStart = async () => {
     setError(null);
-    if (!destination) {
+    if (!destination && !youtubeSelected) {
       setError('Pick a destination first.');
       return;
     }
     setStarting(true);
     try {
+      if (youtubeSelected) {
+        if (!title.trim()) throw new Error('Give the broadcast a title.');
+        // Creating the broadcast takes a few seconds; the button shows Connecting… meanwhile.
+        await startYouTubeStream({ title: title.trim(), privacy });
+        router.replace('/live-control');
+        return;
+      }
+      if (!destination) return;
       const key = await getStreamKey(destination.id);
       if (!key)
         throw new Error(
@@ -121,7 +147,34 @@ export default function GoLiveScreen() {
             >
               Destination
             </SectionTitle>
-            {destinations.length === 0 ? (
+            {ytAccount ? (
+              <Pressable
+                onPress={() => selectDestination(YOUTUBE_ACCOUNT_DESTINATION)}
+                style={[styles.option, youtubeSelected && styles.optionOn]}
+                testID="golive-dest-youtube-account"
+              >
+                <Text style={styles.optionText}>{ytAccount.title}</Text>
+                <Text style={styles.optionHint}>YouTube · new broadcast</Text>
+              </Pressable>
+            ) : null}
+            {youtubeSelected ? (
+              <View style={styles.ytBox}>
+                <Field
+                  label="Broadcast title"
+                  value={title}
+                  onChangeText={setYtTitle}
+                  maxLength={100}
+                  testID="golive-yt-title"
+                />
+                <Segmented
+                  options={PRIVACY_OPTIONS}
+                  value={privacy}
+                  onChange={setPrivacy}
+                  testIDPrefix="golive-yt-privacy"
+                />
+              </View>
+            ) : null}
+            {destinations.length === 0 && !ytAccount ? (
               <Text style={styles.warn}>No destinations yet. Add one with Manage.</Text>
             ) : (
               destinations.map((d) => (
@@ -188,7 +241,7 @@ export default function GoLiveScreen() {
               variant="danger"
               size="xl"
               onPress={() => void onStart()}
-              disabled={starting || !destination}
+              disabled={starting || (!destination && !youtubeSelected)}
               testID="golive-start"
             />
           )}
@@ -228,4 +281,5 @@ const styles = StyleSheet.create({
   optionText: { color: colors.text, fontSize: 16, fontWeight: '600' },
   optionHint: { color: colors.textMuted, fontSize: 13 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  ytBox: { gap: spacing.sm, paddingVertical: spacing.xs },
 });

@@ -160,6 +160,6 @@ Show the watch URL afterwards. Don't use the deprecated default/persistent broad
 - **M3 – iOS engine (built):** the HaishinKit implementation of the same API.
   - ✅ Done when the iPhone streams with overlays to MediaMTX and YouTube over Wi-Fi and 4G for 15 minutes without problems.
 - **M4 – Reliability (built):** reconnect, adaptive bitrate, background handling, battery and heat warnings.
-- **M5 – YouTube OAuth flow** (Phase B).
+- **M5 – YouTube OAuth flow** (Phase B, built).
 - **M6 – Facebook Login flow** (Phase C).
 - **M7 – Polish:** Vietnamese/English UI, app icon "SuperLive", onboarding, crash-safe state (a running clock survives the app being backgrounded).

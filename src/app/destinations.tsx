@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Field, SectionTitle, Segmented } from '../components/ui';
 import { confirm } from '../lib/confirm';
 import { useDestinationStore } from '../store/destinationStore';
+import { YouTubeAccountCard } from '../features/youtube/YouTubeAccountCard';
 import {
   PLATFORM_LABELS,
   PLATFORM_SERVERS,
@@ -47,6 +48,7 @@ export default function DestinationsScreen() {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
+      <YouTubeAccountCard />
       {editing ? (
         <DestinationForm
           key={editing === 'new' ? 'new' : editing.id}

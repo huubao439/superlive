@@ -7,6 +7,7 @@ import { engine } from '../engine';
 import { PreviewBox } from '../features/live/PreviewBox';
 import { useEnginePreview } from '../features/live/useEnginePreview';
 import { useOrientationLock } from '../features/live/useOrientationLock';
+import { YouTubeLiveCard } from '../features/youtube/YouTubeLiveCard';
 import { useNow } from '../hooks/useNow';
 import { confirm } from '../lib/confirm';
 import { elapsedMs, formatClock, PERIODS } from '../match/clock';
@@ -15,8 +16,10 @@ import { isStreamActive, useEngineStore } from '../store/engineStore';
 import { useLiveSettingsStore } from '../store/liveSettingsStore';
 import { useMatchStore, type Side } from '../store/matchStore';
 import { useActivePreset, usePresetStore } from '../store/presetStore';
+import { useYouTubeStore } from '../store/youtubeStore';
 import { bitrateWarning, deviceWarnings, type Warning } from '../stream/reliability';
 import { colors, spacing } from '../theme';
+import { endYouTubeBroadcast } from '../youtube/controller';
 
 const STATUS_LABEL = {
   idle: 'NOT LIVE',
@@ -56,10 +59,16 @@ export default function LiveControlScreen() {
     setMuted(!muted);
   };
 
+  const youtubeBroadcast = useYouTubeStore((s) => s.current);
+
   const onStop = async () => {
-    if (!(await confirm('Stop stream?', 'The broadcast ends for all viewers.', 'Stop stream')))
-      return;
+    const yt = useYouTubeStore.getState().current;
+    const detail = yt
+      ? 'The YouTube broadcast ends for all viewers. The recording stays on your channel.'
+      : 'The broadcast ends for all viewers.';
+    if (!(await confirm('Stop stream?', detail, 'Stop stream'))) return;
     await engine.stopStream();
+    if (yt) await endYouTubeBroadcast();
     router.dismissTo('/');
   };
 
@@ -225,6 +234,7 @@ export default function LiveControlScreen() {
           back”.
         </Text>
       ) : null}
+      <YouTubeLiveCard streamActive={active} />
 
       <View style={[styles.main, side && styles.mainSide]}>
         <View style={[styles.col, side && { flex: 1 }]}>
@@ -241,7 +251,7 @@ export default function LiveControlScreen() {
               onPress={() => void onStop()}
               testID="live-stop"
             />
-          ) : (
+          ) : youtubeBroadcast ? null : (
             <Button
               label="Go Live"
               variant="danger"

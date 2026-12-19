@@ -2,7 +2,7 @@
 
 Stream a phone camera live to YouTube and Facebook with broadcast overlays (scoreboard, logo, banner, posters) burned into the video. Built for amateur football matches streamed from one iPhone.
 
-**Status: M4 built (reliability: auto-reconnect, adaptive bitrate, Be-right-back, heat and battery warnings).** The iOS engine (M3) compiles in CI and is awaiting a device test; overlays and screens work on web; Android is on hold.
+**Status: M5 built (YouTube sign-in: Go Live creates, starts and ends the broadcast).** Reliability (M4) and the iOS engine (M3) compile in CI and await a device test; everything works on web; Android is on hold. YouTube sign-in needs your Google client IDs (§9).
 
 | Layer               | Version                                                                      |
 | ------------------- | ---------------------------------------------------------------------------- |
@@ -181,3 +181,40 @@ docker-compose.yml     MediaMTX
 | `npm run build:ios [-- devclient]` | Cloud iOS build → `dist/*.ipa`                      |
 | `npm run check`                    | Typecheck + lint + tests                            |
 | `npm run format`                   | Prettier                                            |
+
+## 9. YouTube sign-in (Google OAuth)
+
+With a Google account signed in, Go Live creates a new YouTube broadcast each time, starts it and ends it on Stop. There's no stream key to copy. Manual RTMP destinations keep working without this.
+
+**One-time setup in Google Cloud** (free, about 15 minutes):
+
+1. Open <https://console.cloud.google.com>, create a project (for example **SuperLive**).
+2. **APIs & Services → Library**: search **YouTube Data API v3** and click **Enable**.
+3. **Google Auth Platform** (OAuth consent screen):
+   - **Branding**: app name *SuperLive*, your email as support and developer contact.
+   - **Audience**: user type **External**, publishing status **Testing**. Under **Test users**, add the Google account(s) that own your YouTube channel.
+   - **Data access**: add the scope `https://www.googleapis.com/auth/youtube`.
+4. **Clients → Create client → iOS**: bundle ID `com.superlive.app`. Copy the **Client ID** (`…apps.googleusercontent.com`).
+5. **Clients → Create client → Web application** (for testing on the PC):
+   - Authorized JavaScript origins: `http://localhost:8081`
+   - Authorized redirect URIs: `http://localhost:8081/oauthredirect`
+   - Copy the **Client ID**. Ignore the client secret: the app never uses one, so don't paste it anywhere.
+6. Paste both IDs into `app.json`:
+
+   ```json
+   "extra": { "google": { "iosClientId": "1234-abc.apps.googleusercontent.com", "webClientId": "1234-def.apps.googleusercontent.com" } }
+   ```
+
+   Client IDs are not secrets (they are inside every app), so committing them is fine. `app.config.js` registers the iOS redirect scheme from the iOS client ID automatically.
+7. Commit and push. A change to `app.json` starts the iOS build; install the new IPA (§6).
+
+**Using it:** Destinations → **Sign in with Google** → pick the channel's account → allow YouTube access. Then on Go Live choose the channel, set the title and privacy, and start.
+
+**Good to know:**
+
+- Google shows "Google hasn't verified this app" because the app is in Testing. Click **Continue**. Publishing the app (verification) is only needed for accounts that aren't test users.
+- In Testing, Google expires the sign-in after **7 days**; the app asks you to sign in again. (The sideloaded app itself also needs re-signing every 7 days.)
+- The channel must have live streaming enabled: <https://www.youtube.com/features> (phone verification, can take up to 24 hours). The app says so plainly if it isn't.
+- Each stream uses about 10 of the 10,000 free API units per day.
+- On web the sign-in lasts one hour (Google's browser flow has no refresh token); on the iPhone it refreshes by itself.
+- If a stream fails mid-match, Live Control offers **Retry on this broadcast** (same watch link) or **End broadcast**. If you stop, the broadcast ends and the recording stays on the channel; a broadcast that never went live is deleted.

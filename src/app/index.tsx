@@ -1,6 +1,6 @@
 import { Link, router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button, Card, SectionTitle } from '../components/ui';
 import { engine } from '../engine';
@@ -8,6 +8,7 @@ import { isStreamActive, useEngineStore } from '../store/engineStore';
 import { useDestinationStore } from '../store/destinationStore';
 import { useLiveSettingsStore } from '../store/liveSettingsStore';
 import { useActivePreset } from '../store/presetStore';
+import { useYouTubeStore, YOUTUBE_ACCOUNT_DESTINATION } from '../store/youtubeStore';
 import { PLATFORM_LABELS } from '../stream/destinations';
 import { QUALITY_PRESETS } from '../stream/quality';
 import { colors, spacing } from '../theme';
@@ -29,6 +30,11 @@ export default function HomeScreen() {
   const preset = useActivePreset();
   const destination = useDestinationStore((s) => s.destinations.find((d) => d.id === s.selectedId));
   const quality = useLiveSettingsStore((s) => s.quality);
+  const selectedId = useDestinationStore((s) => s.selectedId);
+  const ytAccount = useYouTubeStore((s) => s.account);
+  const lastYouTube = useYouTubeStore((s) => s.last);
+  const openYouTube = useYouTubeStore((s) => s.current);
+  const ytSelected = selectedId === YOUTUBE_ACCOUNT_DESTINATION && ytAccount !== null;
   const live = isStreamActive(status.status);
 
   // Home is not a preview screen: release the camera unless a stream is running.
@@ -46,11 +52,13 @@ export default function HomeScreen() {
         <Row
           label="Destination"
           value={
-            destination
-              ? `${destination.name} · ${PLATFORM_LABELS[destination.platform]}`
-              : 'None yet: add one'
+            ytSelected
+              ? `${ytAccount.title} · YouTube (new broadcast)`
+              : destination
+                ? `${destination.name} · ${PLATFORM_LABELS[destination.platform]}`
+                : 'None yet: add one'
           }
-          warn={!destination}
+          warn={!destination && !ytSelected}
         />
         <Row label="Quality" value={QUALITY_PRESETS[quality].label} />
         {live ? (
@@ -71,6 +79,46 @@ export default function HomeScreen() {
           />
         )}
       </Card>
+
+      {openYouTube && !live ? (
+        <Card>
+          <SectionTitle>YouTube broadcast still open</SectionTitle>
+          <Text style={styles.rowValue} numberOfLines={2}>
+            {openYouTube.title}
+          </Text>
+          <Text style={styles.rowLabel}>
+            Viewers are waiting on {openYouTube.watchUrl}. Retry the stream or end the broadcast.
+          </Text>
+          <Button
+            label="Open Live Control"
+            variant="primary"
+            size="lg"
+            onPress={() => router.push('/live-control')}
+            testID="home-open-yt"
+          />
+        </Card>
+      ) : null}
+
+      {lastYouTube && !live && !openYouTube ? (
+        <Card>
+          <SectionTitle>Last YouTube broadcast</SectionTitle>
+          <Text style={styles.rowValue} numberOfLines={2}>
+            {lastYouTube.title}
+          </Text>
+          {lastYouTube.outcome === 'deleted' ? (
+            <Text style={styles.rowLabel}>It never went live, so it was removed from YouTube.</Text>
+          ) : (
+            <Pressable onPress={() => void Linking.openURL(lastYouTube.watchUrl)}>
+              <Text style={styles.link} testID="home-last-yt-url">
+                {lastYouTube.watchUrl}
+              </Text>
+            </Pressable>
+          )}
+          {lastYouTube.message ? (
+            <Text style={[styles.rowLabel, { color: colors.warn }]}>{lastYouTube.message}</Text>
+          ) : null}
+        </Card>
+      ) : null}
 
       {NAV.map((item) => (
         <Link key={item.label} href={item.href} asChild>
@@ -117,6 +165,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
   rowLabel: { color: colors.textMuted, fontSize: 15 },
   rowValue: { color: colors.text, fontSize: 15, fontWeight: '600', flexShrink: 1 },
+  link: { color: colors.primary, fontSize: 15, fontWeight: '600' },
   navItem: {
     backgroundColor: colors.surface,
     borderRadius: 12,
