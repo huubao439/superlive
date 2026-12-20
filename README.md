@@ -286,10 +286,10 @@ Only one scoreboard should be on air at a time (hide the classic one when the Pr
 
 ## 12. New match and the camera watchdog
 
-- **New match on GO LIVE:** the score, period and clock reset to 0 - 0 / 1H / 00:00 unless the
-  match is already fresh, or the live goes to the same event / destination as the last one and that
-  was live less than 20 minutes ago (`src/match/newMatch.ts`). The live screen offers Undo for
-  15 s; a failed GO LIVE puts the old score back.
+- **New match on Next:** tapping **Next** on the setup screen resets the score, period and clock
+  to 0 - 0 / 1H / 00:00 (`matchStore.startNewMatch`), unless the match is already fresh or a stream
+  is still running. The live screen offers Undo until 15 s after GO LIVE. Scores set on the live
+  screen before GO LIVE are kept.
 - **Camera watchdog (iOS):** two `FrameClock` mixer outputs note the last raw camera frame
   (track 0) and the last finished frame (track 255). After 4 s without frames the engine re-attaches
   the camera, then restarts the whole preview; after that it sends `onPreviewStatus` "failed" and

@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  useWindowDimensions,
   View,
   type StyleProp,
   type ViewStyle,
@@ -41,13 +42,23 @@ export function ScreenHeader({
 }) {
   const insets = useSafeAreaInsets();
   const goBack = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')));
+  // Short screens (small iPhones, any phone on its side) get a smaller title so pages fit.
+  const { height } = useWindowDimensions();
+  const short = height < 500;
+  const bigTitle = short ? styles.title : height < 740 ? styles.midTitle : styles.largeTitle;
   return (
-    <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
+    <View
+      style={[
+        styles.header,
+        { paddingTop: insets.top + (short ? spacing.xs : spacing.sm) },
+        short && styles.headerShort,
+      ]}
+    >
       <View style={styles.headerBar}>
         {!back && leading ? (
           leading
         ) : !back && !centered && title ? (
-          <Text style={styles.largeTitle} numberOfLines={1} role="heading">
+          <Text style={bigTitle} numberOfLines={1} role="heading">
             {title}
           </Text>
         ) : back ? (
@@ -71,7 +82,7 @@ export function ScreenHeader({
         <View style={styles.headerRight}>{right}</View>
       </View>
       {(back || leading) && !centered && title ? (
-        <Text style={large ? styles.largeTitle : styles.title} numberOfLines={2} role="heading">
+        <Text style={large ? bigTitle : styles.title} numberOfLines={short ? 1 : 2} role="heading">
           {title}
         </Text>
       ) : null}
@@ -89,7 +100,10 @@ export function Page({
   contentStyle,
   refreshControl,
   background,
+  fill,
 }: {
+  /** Content stretches to the screen height (children can use flex to fill it, no scrolling). */
+  fill?: boolean;
   background?: string;
   header?: ReactNode;
   children: ReactNode;
@@ -100,14 +114,24 @@ export function Page({
   refreshControl?: React.ComponentProps<typeof ScrollView>['refreshControl'];
 }) {
   const insets = useSafeAreaInsets();
-  const inner = [styles.content, { maxWidth }, contentStyle];
+  const { height } = useWindowDimensions();
+  const short = height < 500;
+  const inner = [styles.content, { maxWidth }, short && { gap: spacing.sm }, contentStyle];
   return (
     <View style={[styles.page, background ? { backgroundColor: background } : null]}>
       <View style={[styles.column, { maxWidth }]}>{header}</View>
       {scroll ? (
         <ScrollView
           style={styles.flex}
-          contentContainerStyle={[inner, { paddingBottom: footer ? 120 : insets.bottom + 40 }]}
+          contentContainerStyle={[
+            inner,
+            fill && { flexGrow: 1 },
+            {
+              paddingBottom: footer
+                ? insets.bottom + (short ? 80 : 100)
+                : insets.bottom + (fill ? spacing.md : 40),
+            },
+          ]}
           keyboardShouldPersistTaps="handled"
           refreshControl={refreshControl}
         >
@@ -117,7 +141,13 @@ export function Page({
         <View style={[styles.flex, inner]}>{children}</View>
       )}
       {footer ? (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: insets.bottom + (short ? spacing.sm : spacing.md) },
+            short && { paddingTop: spacing.sm },
+          ]}
+        >
           <View style={[styles.column, { maxWidth }]}>{footer}</View>
         </View>
       ) : null}
@@ -198,6 +228,8 @@ export function ChoiceCard({
   disabled,
   busy,
   testID,
+  compact,
+  style,
 }: {
   label: string;
   icon: IconName;
@@ -206,6 +238,9 @@ export function ChoiceCard({
   disabled?: boolean;
   busy?: boolean;
   testID?: string;
+  /** Icon beside the label instead of above it (short screens). */
+  compact?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
     <Pressable
@@ -215,15 +250,19 @@ export function ChoiceCard({
       testID={testID}
       style={({ pressed }) => [
         styles.choice,
+        compact && styles.choiceCompact,
+        style,
         pressed && { backgroundColor: colors.surface },
         disabled && { opacity: 0.45 },
       ]}
     >
-      <IconWell icon={icon} color={color} />
+      <IconWell icon={icon} color={color} size={compact ? 48 : undefined} />
       {busy ? (
         <ActivityIndicator color={colors.text} />
       ) : (
-        <Text style={styles.choiceLabel}>{label}</Text>
+        <Text style={[styles.choiceLabel, compact && { fontSize: 18, flexShrink: 1 }]}>
+          {label}
+        </Text>
       )}
     </Pressable>
   );
@@ -252,11 +291,12 @@ export function Row({
   sub?: string;
   testID?: string;
 }) {
+  const compact = useWindowDimensions().height < 740; // shorter rows so forms fit small phones
   const content = (
     <>
       {icon ? <Ionicons name={icon} size={24} color={colors.text} /> : null}
       <View style={styles.flex}>
-        <Text style={styles.rowLabel}>{label}</Text>
+        <Text style={[styles.rowLabel, compact && { fontSize: 17 }]}>{label}</Text>
         {sub ? (
           <Text style={styles.rowSub} numberOfLines={1}>
             {sub}
@@ -266,7 +306,7 @@ export function Row({
       {right}
     </>
   );
-  const style = [styles.row, divider && styles.rowDivider];
+  const style = [styles.row, compact && styles.rowCompact, divider && styles.rowDivider];
   return onPress ? (
     <Pressable
       onPress={onPress}
@@ -508,6 +548,8 @@ const styles = StyleSheet.create({
     ...type.title,
   },
   largeTitle: { color: colors.text, ...type.largeTitle },
+  midTitle: { color: colors.text, ...type.largeTitle, fontSize: 28 },
+  headerShort: { paddingBottom: spacing.xs, gap: spacing.xs },
   title: { color: colors.text, ...type.title },
   footer: {
     position: 'absolute',
@@ -535,6 +577,13 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
   },
   choiceLabel: { color: colors.text, fontSize: 20, fontWeight: '500' },
+  choiceCompact: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    gap: spacing.md,
+  },
   group: {
     borderWidth: 1,
     borderColor: colors.border,
@@ -550,6 +599,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   rowDivider: { borderTopWidth: 1, borderTopColor: '#3A3A3C' },
+  rowCompact: { minHeight: 52, paddingHorizontal: spacing.md, paddingVertical: 6 },
   rowLabel: { color: colors.text, fontSize: 19 },
   rowSub: { color: colors.textMuted, fontSize: 14, marginTop: 2 },
   fab: {

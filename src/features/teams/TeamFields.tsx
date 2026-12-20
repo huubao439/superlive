@@ -6,45 +6,67 @@ import type { Team } from '../../overlay/types';
 import { useMatchStore, type Side } from '../../store/matchStore';
 import { colors, spacing } from '../../theme';
 
-export function TeamFields({ side, team }: { side: Side; team: Team }) {
+/** One team's name, code, colour and logo; `wide` puts the colours in a second column. */
+export function TeamFields({
+  side,
+  team,
+  wide,
+  hideTitle,
+}: {
+  side: Side;
+  team: Team;
+  wide?: boolean;
+  /** The screen already says which team (a tab). */
+  hideTitle?: boolean;
+}) {
   const updateTeam = useMatchStore((s) => s.updateTeam);
   const set = (patch: Partial<Team>) => updateTeam(side, patch);
   const pickLogo = async () => {
     const img = await safePickImage({ maxSize: 512, format: 'png' });
     if (img) set({ logoUri: img.uri });
   };
+  const colour = (
+    <ColorPicker label="Colour" value={team.color} onChange={(color) => set({ color })} />
+  );
   return (
     <View style={styles.team}>
-      <Text style={styles.teamTitle}>{side === 'home' ? 'Home team' : 'Away team'}</Text>
-      <View style={styles.row}>
-        <View style={{ flex: 3 }}>
-          <Field
-            label="Name"
-            value={team.name}
-            onChangeText={(name) => set({ name })}
-            testID={`team-${side}-name`}
+      {hideTitle ? null : (
+        <Text style={styles.teamTitle}>{side === 'home' ? 'Home team' : 'Away team'}</Text>
+      )}
+      <View style={wide ? styles.columns : styles.team}>
+        <View style={wide ? styles.column : styles.team}>
+          <View style={styles.row}>
+            <View style={{ flex: 3 }}>
+              <Field
+                label="Name"
+                value={team.name}
+                onChangeText={(name) => set({ name })}
+                testID={`team-${side}-name`}
+              />
+            </View>
+            {/* Room for 5 letters (e.g. STB2) on any phone width. */}
+            <View style={{ flex: 1, minWidth: 96 }}>
+              <Field
+                label="Code"
+                value={team.code}
+                maxLength={5}
+                autoCapitalize="characters"
+                onChangeText={(code) => set({ code: code.toUpperCase() })}
+                testID={`team-${side}-code`}
+              />
+            </View>
+          </View>
+          {wide ? null : colour}
+          <ImageRow
+            uri={team.logoUri}
+            onPick={() => void pickLogo()}
+            onClear={() => set({ logoUri: null })}
+            label="Team logo"
+            testID={`team-${side}-logo`}
           />
         </View>
-        {/* Room for 5 letters (e.g. STB2) on any phone width. */}
-        <View style={{ flex: 1, minWidth: 96 }}>
-          <Field
-            label="Code"
-            value={team.code}
-            maxLength={5}
-            autoCapitalize="characters"
-            onChangeText={(code) => set({ code: code.toUpperCase() })}
-            testID={`team-${side}-code`}
-          />
-        </View>
+        {wide ? <View style={styles.column}>{colour}</View> : null}
       </View>
-      <ColorPicker label="Colour" value={team.color} onChange={(color) => set({ color })} />
-      <ImageRow
-        uri={team.logoUri}
-        onPick={() => void pickLogo()}
-        onClear={() => set({ logoUri: null })}
-        label="Team logo"
-        testID={`team-${side}-logo`}
-      />
     </View>
   );
 }
@@ -53,4 +75,6 @@ const styles = StyleSheet.create({
   team: { gap: spacing.sm },
   teamTitle: { color: colors.text, fontSize: 16, fontWeight: '800' },
   row: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
+  columns: { flexDirection: 'row', gap: spacing.lg },
+  column: { flex: 1, gap: spacing.sm },
 });

@@ -11,7 +11,7 @@ import {
   type ClockState,
   type Period,
 } from '../match/clock';
-import type { LastLive, MatchSnapshot } from '../match/newMatch';
+import { isFreshMatch, snapshotOf, type MatchSnapshot } from '../match/newMatch';
 import { DEFAULT_SETUP } from '../overlay/defaults';
 import type { MatchSetup, Team } from '../overlay/types';
 
@@ -36,11 +36,14 @@ type MatchState = {
   nextPeriod: () => void;
   setAddedMin: (min: number) => void;
   newMatch: () => void;
-  /** Puts a score / period / clock back (Undo after the automatic new match). */
-  restore: (snapshot: MatchSnapshot) => void;
-  /** Where the last live went and when it was last seen live (decides "new match"). */
-  lastLive: LastLive;
-  markLive: (key: string, at: number) => void;
+  /**
+   * Starting a live (Next on the setup screen) starts a new match: score 0-0, first half, clock
+   * reset. The old score is kept in `newMatchUndo` for Undo. Returns false when nothing changed.
+   */
+  startNewMatch: () => boolean;
+  newMatchUndo: MatchSnapshot | null;
+  undoNewMatch: () => void;
+  clearNewMatchUndo: () => void;
 };
 
 const initial = {
@@ -81,9 +84,18 @@ export const useMatchStore = create<MatchState>()(
       nextPeriod: () => get().setPeriod(nextPeriod(get().period)),
       setAddedMin: (min) => set({ addedMin: Math.max(0, Math.min(30, min)) }),
       newMatch: () => set({ ...initial }),
-      restore: (snapshot) => set({ ...snapshot }),
-      lastLive: { key: null, at: null },
-      markLive: (key, at) => set({ lastLive: { key, at } }),
+      newMatchUndo: null,
+      startNewMatch: () => {
+        const before = snapshotOf(get());
+        if (isFreshMatch(before)) return false;
+        set({ ...initial, newMatchUndo: before });
+        return true;
+      },
+      undoNewMatch: () => {
+        const undo = get().newMatchUndo;
+        if (undo) set({ ...undo, newMatchUndo: null });
+      },
+      clearNewMatchUndo: () => set({ newMatchUndo: null }),
     }),
     {
       name: 'superlive.match',
@@ -98,7 +110,6 @@ export const useMatchStore = create<MatchState>()(
         period: s.period,
         clock: s.clock,
         addedMin: s.addedMin,
-        lastLive: s.lastLive,
       }),
     },
   ),

@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -74,34 +75,50 @@ export function SignInChoices({
   error?: string | null;
   testIDPrefix: string;
 }) {
+  // Fits without scrolling: compact cards on short screens, side by side on its side.
+  const win = useWindowDimensions();
+  const wide = win.width > win.height && win.width >= 560;
+  const short = win.height < 740;
   return (
-    <Page header={<ScreenHeader title={title} />}>
-      <View style={{ height: spacing.md }} />
-      <ChoiceCard
-        label={busy ? 'Signing in…' : `Login to ${title}`}
-        icon={PLATFORM_ICONS[platform]}
-        color={PLATFORM_COLORS[platform]}
-        onPress={onSignIn}
-        disabled={!configured || !ready}
-        busy={busy}
-        testID={`${testIDPrefix}-signin`}
-      />
-      <ChoiceCard
-        label="Stream with Stream Key"
-        icon="key-outline"
-        color="#3B82F6"
-        onPress={onStreamKey}
-        testID={`${testIDPrefix}-use-key`}
-      />
+    <Page maxWidth={wide ? 900 : 640} header={<ScreenHeader title={title} />}>
+      {short ? null : <View style={{ height: spacing.md }} />}
+      <View style={wide ? styles.choicesRow : styles.choices}>
+        <ChoiceCard
+          compact={short}
+          style={wide ? { flex: 1 } : undefined}
+          label={busy ? 'Signing in…' : `Login to ${title}`}
+          icon={PLATFORM_ICONS[platform]}
+          color={PLATFORM_COLORS[platform]}
+          onPress={onSignIn}
+          disabled={!configured || !ready}
+          busy={busy}
+          testID={`${testIDPrefix}-signin`}
+        />
+        <ChoiceCard
+          compact={short}
+          style={wide ? { flex: 1 } : undefined}
+          label="Stream with Stream Key"
+          icon="key-outline"
+          color="#3B82F6"
+          onPress={onStreamKey}
+          testID={`${testIDPrefix}-use-key`}
+        />
+      </View>
       {!configured ? (
         <Text style={[kitStyles.muted, styles.center]} testID={`${testIDPrefix}-not-configured`}>
           {notConfiguredText}
         </Text>
       ) : null}
-      {note ? <Text style={[styles.note, styles.center]}>{note}</Text> : null}
+      {note ? (
+        <Text
+          style={[styles.note, styles.center, short && { marginTop: spacing.sm, fontSize: 14 }]}
+        >
+          {note}
+        </Text>
+      ) : null}
       {linkLabel && onLink ? (
         <Pressable onPress={onLink} hitSlop={8}>
-          <Text style={[styles.link, styles.center]}>{linkLabel}</Text>
+          <Text style={[styles.link, styles.center, short && { marginTop: 0 }]}>{linkLabel}</Text>
         </Pressable>
       ) : null}
       {error ? (
@@ -495,6 +512,8 @@ export function GlassSheet({
 
 const styles = StyleSheet.create({
   center: { textAlign: 'center' },
+  choices: { gap: spacing.md },
+  choicesRow: { flexDirection: 'row', gap: spacing.md },
   note: { color: colors.textMuted, fontSize: 16, marginTop: spacing.xl },
   link: { color: colors.link, fontSize: 17, marginTop: spacing.md },
   error: {

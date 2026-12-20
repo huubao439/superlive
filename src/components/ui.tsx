@@ -78,14 +78,17 @@ export function Segmented<T extends string>({
   value,
   onChange,
   testIDPrefix,
+  oneRow,
 }: {
   options: readonly { value: T; label: string; hint?: string }[];
   value: T;
   onChange: (v: T) => void;
   testIDPrefix?: string;
+  /** Keep every option on one row (tab bars): equal widths, labels on one line. */
+  oneRow?: boolean;
 }) {
   return (
-    <View style={styles.segmented}>
+    <View style={[styles.segmented, oneRow && { flexWrap: 'nowrap' }]}>
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -95,9 +98,15 @@ export function Segmented<T extends string>({
             accessibilityState={{ selected: active }}
             testID={testIDPrefix ? `${testIDPrefix}-${o.value}` : undefined}
             onPress={() => onChange(o.value)}
-            style={[styles.segment, active && styles.segmentActive]}
+            style={[styles.segment, oneRow && styles.segmentOneRow, active && styles.segmentActive]}
           >
-            <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{o.label}</Text>
+            <Text
+              style={[styles.segmentText, active && styles.segmentTextActive]}
+              numberOfLines={oneRow ? 1 : undefined}
+              adjustsFontSizeToFit={oneRow}
+            >
+              {o.label}
+            </Text>
             {o.hint ? <Text style={styles.segmentHint}>{o.hint}</Text> : null}
           </Pressable>
         );
@@ -267,6 +276,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  segmentOneRow: { flex: 1, flexBasis: 0, paddingHorizontal: 4 },
   segmentActive: { backgroundColor: colors.accent, borderColor: colors.accent },
   segmentText: { color: colors.textMuted, fontWeight: '700', fontSize: 14 },
   segmentTextActive: { color: '#fff' },

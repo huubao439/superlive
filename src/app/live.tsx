@@ -26,12 +26,6 @@ import { useNow } from '../hooks/useNow';
 import { confirm } from '../lib/confirm';
 import { hasOpenBroadcast, startLive, stopLive } from '../live/controller';
 import { elapsedMs, formatClock, PERIODS } from '../match/clock';
-import {
-  liveTargetKey,
-  shouldStartNewMatch,
-  snapshotOf,
-  type MatchSnapshot,
-} from '../match/newMatch';
 import { DEFAULT_SCOREBOARD_COLORS } from '../overlay/defaults';
 import { scoreOnAir } from '../overlay/layers';
 import { otsvSettings } from '../overlay/otsv';
@@ -93,30 +87,17 @@ export default function LiveScreen() {
   const [zoom, setZoom] = useState(1);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The score / clock before GO LIVE started a new match, while Undo is offered. */
-  const [undo, setUndo] = useState<MatchSnapshot | null>(null);
+  /** The score / clock before Next started a new match (Undo), until shortly after GO LIVE. */
+  const undo = useMatchStore((s) => s.newMatchUndo);
   const preview = useEngineStore((s) => s.preview);
   const active = isStreamActive(status.status);
-  const targetKey = target ? liveTargetKey(target) : null;
 
-  // Undo is offered for 15 s.
+  // Once live, Undo stays for 15 s more.
   useEffect(() => {
-    if (!undo) return;
-    const timer = setTimeout(() => setUndo(null), 15_000);
+    if (!undo || !active) return;
+    const timer = setTimeout(() => useMatchStore.getState().clearNewMatchUndo(), 15_000);
     return () => clearTimeout(timer);
-  }, [undo]);
-
-  // While live, remember that this target is in use (a restart within 20 min keeps the score).
-  useEffect(() => {
-    if (!active || !targetKey) return;
-    const mark = () => useMatchStore.getState().markLive(targetKey, Date.now());
-    mark();
-    const timer = setInterval(mark, 30_000);
-    return () => {
-      clearInterval(timer);
-      mark();
-    };
-  }, [active, targetKey]);
+  }, [undo, active]);
   const lowered = active ? bitrateWarning(stats, config.bitrateKbps) : null;
   const warnings: Warning[] = [...deviceWarnings(device), ...(lowered ? [lowered] : [])];
   const shown = overlays.filter((o) => o.visible).length;
@@ -126,27 +107,15 @@ export default function LiveScreen() {
     if (!target) return;
     setError(null);
     setStarting(true);
-    // A new live starts a new match: score 0-0 and the clock reset (Undo puts them back).
-    const key = liveTargetKey(target);
-    const match = useMatchStore.getState();
-    const before = snapshotOf(match);
-    const reset = shouldStartNewMatch(before, match.lastLive, key, Date.now());
-    if (reset) match.newMatch();
     try {
       await startLive(target);
-      useMatchStore.getState().markLive(key, Date.now());
-      setUndo(reset ? before : null);
     } catch (e) {
-      if (reset) useMatchStore.getState().restore(before);
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setStarting(false);
     }
   };
-  const undoNewMatch = () => {
-    if (undo) useMatchStore.getState().restore(undo);
-    setUndo(null);
-  };
+  const undoNewMatch = () => useMatchStore.getState().undoNewMatch();
 
   const stop = async () => {
     const detail = hasOpenBroadcast()

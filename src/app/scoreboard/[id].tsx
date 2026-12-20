@@ -1,7 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { safePickImage } from '../../components/ImageRow';
 import {
@@ -36,6 +44,22 @@ const STYLE_WIDTH: Record<ScoreboardStyle, number> = {
   centered: 1000,
   otsv: OTSV_SIZE.w,
 };
+
+type SbTab = 'design' | 'logo' | 'home' | 'away' | 'goal' | 'clock';
+const PRO_TABS: { value: SbTab; label: string }[] = [
+  { value: 'design', label: 'Design' },
+  { value: 'logo', label: 'Logo' },
+  { value: 'home', label: 'Team 1' },
+  { value: 'away', label: 'Team 2' },
+  { value: 'goal', label: 'GOAL' },
+];
+const CLASSIC_TABS: { value: SbTab; label: string }[] = [
+  { value: 'design', label: 'Design' },
+  { value: 'home', label: 'Team 1' },
+  { value: 'away', label: 'Team 2' },
+  { value: 'clock', label: 'Score' },
+  { value: 'logo', label: 'Logo' },
+];
 
 type ColorKey = keyof ScoreboardColors;
 type OtsvColorKey = 'homeColor' | 'awayColor' | 'awayTextColor';
@@ -73,6 +97,10 @@ export default function ScoreboardSettingScreen() {
       : null,
   );
   const [picking, setPicking] = useState<Picking | null>(null);
+  const [tabChoice, setTab] = useState<SbTab>('home');
+  // One tab at a time so the screen fits; on its side the preview sits left of the tabs.
+  const win = useWindowDimensions();
+  const wide = win.width > win.height && win.width >= 560;
   const [previewW, setPreviewW] = useState(0);
   const now = useNow(match.clock.running ? 1000 : null);
 
@@ -96,6 +124,8 @@ export default function ScoreboardSettingScreen() {
   const pickedValue = (p: Picking) =>
     p.kind === 'classic' ? draft.colors[p.key] : draft.otsv[p.key];
   const isBoard = draft.style === 'otsv';
+  const tabs = isBoard ? PRO_TABS : CLASSIC_TABS;
+  const tab: SbTab = tabs.some((t) => t.value === tabChoice) ? tabChoice : 'design';
   const pickBoardLogo = async () => {
     const picked = await safePickImage({ maxSize: 512, format: 'png' });
     if (picked) setOtsv({ logoUri: picked.uri });
@@ -132,308 +162,367 @@ export default function ScoreboardSettingScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Page
-        header={<ScreenHeader title="Scoreboard Setting" centered onBack={back} />}
-        footer={<RedButton label="Save" color={ORANGE} onPress={save} testID="sb-save" />}
+        maxWidth={wide ? 960 : 640}
+        header={
+          <ScreenHeader
+            title="Scoreboard Setting"
+            centered
+            onBack={back}
+            right={
+              wide ? (
+                <Pressable
+                  onPress={save}
+                  style={s.headerSave}
+                  accessibilityRole="button"
+                  testID="sb-save"
+                >
+                  <Text style={s.headerSaveText}>Save</Text>
+                </Pressable>
+              ) : undefined
+            }
+          />
+        }
+        footer={
+          wide ? undefined : (
+            <RedButton label="Save" color={ORANGE} onPress={save} testID="sb-save" />
+          )
+        }
       >
-        <View
-          style={s.preview}
-          onLayout={(e) => setPreviewW(e.nativeEvent.layout.width)}
-          testID="sb-preview"
-        >
-          <Text style={s.previewTitle}>Scoreboard Preview</Text>
-          {isBoard ? (
-            <BoardPreview
-              id={overlay.id}
-              settings={draft.otsv}
-              setup={config}
-              homeScore={match.homeScore}
-              awayScore={match.awayScore}
-              clock={clock.main}
-              width={Math.max(0, previewW - spacing.lg * 2)}
-            />
-          ) : scale > 0 ? (
-            <View style={{ height: 110 * scale + 20, alignItems: 'center', overflow: 'hidden' }}>
-              <View
-                style={{
-                  width: naturalW,
-                  transform: [{ scale }],
-                  transformOrigin: 'top',
-                }}
-              >
-                <ScoreboardView
-                  config={config}
+        <View style={wide ? s.wideBody : s.stack}>
+          <View style={wide ? s.wideLeft : null}>
+            <View
+              style={s.preview}
+              onLayout={(e) => setPreviewW(e.nativeEvent.layout.width)}
+              testID="sb-preview"
+            >
+              <Text style={s.previewTitle}>Scoreboard Preview</Text>
+              {isBoard ? (
+                <BoardPreview
+                  id={overlay.id}
+                  settings={draft.otsv}
+                  setup={config}
                   homeScore={match.homeScore}
                   awayScore={match.awayScore}
-                  period={match.period}
-                  clock={clock}
-                  addedMin={match.addedMin}
+                  clock={clock.main}
+                  width={Math.max(0, previewW - spacing.lg * 2)}
                 />
-              </View>
-            </View>
-          ) : null}
-        </View>
-
-        <Text style={kitStyles.sectionLabel}>Design</Text>
-        <Segmented
-          value={draft.style}
-          options={[
-            { value: 'classic', label: 'Classic' },
-            { value: 'compact', label: 'Bar' },
-            { value: 'centered', label: 'Wide' },
-            { value: 'otsv', label: 'Pro' },
-          ]}
-          onChange={(style) => setDraft({ ...draft, style })}
-          testIDPrefix="sb-style"
-        />
-
-        {isBoard ? (
-          <>
-            <Text style={s.team}>Middle logo</Text>
-            <Group>
-              <View style={s.logoRow}>
-                <View style={s.logoThumb}>
-                  <Image
-                    source={draft.otsv.logoUri ? { uri: draft.otsv.logoUri } : DEFAULT_BOARD_LOGO}
-                    style={StyleSheet.absoluteFill}
-                    resizeMode="contain"
-                  />
-                </View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={s.logoTitle}>
-                    {draft.otsv.logoUri ? 'Your logo' : 'OTSV logo (default)'}
-                  </Text>
-                  <Text style={kitStyles.muted}>
-                    A square PNG with a transparent background looks best.
-                  </Text>
-                </View>
-              </View>
-              <View style={s.logoActions}>
-                <Pressable
-                  onPress={() => void pickBoardLogo()}
-                  accessibilityRole="button"
-                  style={s.logoBtn}
-                  testID="otsv-logo-pick"
+              ) : scale > 0 ? (
+                <View
+                  style={{ height: 110 * scale + 20, alignItems: 'center', overflow: 'hidden' }}
                 >
-                  <Text style={s.logoBtnText}>
-                    {draft.otsv.logoUri ? 'Change logo' : 'Choose logo'}
-                  </Text>
-                </Pressable>
-                {draft.otsv.logoUri ? (
-                  <Pressable
-                    onPress={() => setOtsv({ logoUri: null })}
-                    accessibilityRole="button"
-                    style={s.logoBtn}
-                    testID="otsv-logo-default"
+                  <View
+                    style={{
+                      width: naturalW,
+                      transform: [{ scale }],
+                      transformOrigin: 'top',
+                    }}
                   >
-                    <Text style={s.logoBtnText}>Use OTSV logo</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            </Group>
-            <Text style={s.team}>Team 1 (left)</Text>
-            <Group>
-              <Row
-                label="Name on the board"
-                sub="Left side of the board"
-                right={
-                  <TextInput
-                    value={draft.otsv.homeName}
-                    onChangeText={(homeName) => setOtsv({ homeName: homeName.toUpperCase() })}
-                    maxLength={6}
-                    autoCapitalize="characters"
-                    style={s.input}
-                    testID="otsv-home-name"
-                  />
-                }
-              />
-              <ColorRow
-                label="Team Background Color"
-                value={draft.otsv.homeColor}
-                onPress={() => setPicking({ kind: 'otsv', key: 'homeColor' })}
-                testID="otsv-homeColor"
-              />
-            </Group>
-            <Text style={s.team}>Team 2 (right)</Text>
-            <Group>
-              <Row
-                label="Team Name"
-                right={
-                  <TextInput
-                    value={draft.away.name}
-                    onChangeText={(name) => setTeam('away', { name })}
-                    style={s.input}
-                    placeholder="Full name"
-                    placeholderTextColor={colors.textMuted}
-                    testID="otsv-away-name"
-                  />
-                }
-              />
-              <Row
-                divider
-                label="Short Name"
-                sub="Shown on the board (the match's team 2)"
-                right={
-                  <TextInput
-                    value={draft.away.code}
-                    onChangeText={(code) => setTeam('away', { code: code.toUpperCase() })}
-                    maxLength={5}
-                    autoCapitalize="characters"
-                    style={s.input}
-                    testID="otsv-away-code"
-                  />
-                }
-              />
-              <ColorRow
-                label="Team Background Color"
-                value={draft.otsv.awayColor}
-                onPress={() => setPicking({ kind: 'otsv', key: 'awayColor' })}
-                testID="otsv-awayColor"
-              />
-              <ColorRow
-                label="Team Name Color"
-                value={draft.otsv.awayTextColor}
-                onPress={() => setPicking({ kind: 'otsv', key: 'awayTextColor' })}
-                testID="otsv-awayTextColor"
-              />
-            </Group>
-            <Text style={s.team}>GOAL animation</Text>
-            <Group>
-              <SwitchRow
-                label="Play when a score goes up"
-                value={draft.otsv.effects}
-                onChange={(effects) => setOtsv({ effects })}
-                testID="otsv-effects"
-              />
-            </Group>
-            <Text style={kitStyles.muted}>
-              Score and clock come from the live screen buttons. Each goal plays a 5 second GOAL
-              animation in the scoring team&apos;s colour, in the stream; taking a goal back stops
-              it. The clock box uses a darker shade of team 1&apos;s colour.
-            </Text>
-            <Pressable
-              onPress={() => setDraft({ ...draft, otsv: { ...DEFAULT_OTSV } })}
-              accessibilityRole="button"
-              testID="otsv-reset"
-            >
-              <Text style={s.reset}>Reset Pro design</Text>
-            </Pressable>
-          </>
-        ) : null}
-
-        {!isBoard &&
-          (['home', 'away'] as const).map((side) => (
-            <View key={side} style={{ gap: spacing.sm }}>
-              <Text style={s.team}>{draft[side].code || (side === 'home' ? 'Home' : 'Away')}</Text>
-              <Group>
-                <Row
-                  label="Team Name"
-                  right={
-                    <TextInput
-                      value={draft[side].name}
-                      onChangeText={(name) => setTeam(side, { name })}
-                      style={s.input}
-                      placeholder="Full name"
-                      placeholderTextColor={colors.textMuted}
-                      testID={`sb-${side}-name`}
+                    <ScoreboardView
+                      config={config}
+                      homeScore={match.homeScore}
+                      awayScore={match.awayScore}
+                      period={match.period}
+                      clock={clock}
+                      addedMin={match.addedMin}
                     />
-                  }
-                />
-                <Row
-                  divider
-                  label="Short Name"
-                  sub="Shown on the scoreboard"
-                  right={
-                    <TextInput
-                      value={draft[side].code}
-                      onChangeText={(code) => setTeam(side, { code: code.toUpperCase() })}
-                      maxLength={5}
-                      autoCapitalize="characters"
-                      style={s.input}
-                      testID={`sb-${side}-code`}
-                    />
-                  }
-                />
-                <ColorRow
-                  label="Team Background Color"
-                  value={draft.colors[`${side}Bg`]}
-                  onPress={() => setPicking({ kind: 'classic', key: `${side}Bg` })}
-                  testID={`sb-${side}Bg`}
-                />
-                <ColorRow
-                  label="Team Name Color"
-                  value={draft.colors[`${side}Text`]}
-                  onPress={() => setPicking({ kind: 'classic', key: `${side}Text` })}
-                  testID={`sb-${side}Text`}
-                />
-              </Group>
-            </View>
-          ))}
-
-        {isBoard ? null : (
-          <>
-            <Text style={s.team}>Score & clock</Text>
-            <Group>
-              <ColorRow
-                first
-                label="Score Title Color"
-                value={draft.colors.scoreText}
-                onPress={() => setPicking({ kind: 'classic', key: 'scoreText' })}
-                testID="sb-scoreText"
-              />
-              <ColorRow
-                label="Set Background Color"
-                value={draft.colors.scoreBg}
-                onPress={() => setPicking({ kind: 'classic', key: 'scoreBg' })}
-                testID="sb-scoreBg"
-              />
-              <ColorRow
-                label="Game Title Color"
-                value={draft.colors.clockText}
-                onPress={() => setPicking({ kind: 'classic', key: 'clockText' })}
-                testID="sb-clockText"
-              />
-              <ColorRow
-                label="Game Background Color"
-                value={draft.colors.clockBg}
-                onPress={() => setPicking({ kind: 'classic', key: 'clockBg' })}
-                testID="sb-clockBg"
-              />
-            </Group>
-
-            <Text style={s.team}>Media Brand Logo</Text>
-            <View style={s.brandRow}>
-              <Pressable
-                onPress={() => void pickBrand()}
-                style={s.brandBox}
-                accessibilityRole="button"
-                accessibilityLabel="Choose media brand logo"
-                testID="sb-brand"
-              >
-                {draft.brandLogoUri ? (
-                  <Image
-                    source={{ uri: draft.brandLogoUri }}
-                    style={StyleSheet.absoluteFill}
-                    resizeMode="contain"
-                  />
-                ) : (
-                  <Ionicons name="image-outline" size={34} color={colors.textMuted} />
-                )}
-              </Pressable>
-              <Text style={[kitStyles.muted, { flex: 1 }]}>
-                Shown between the two scores. A square PNG with a transparent background works best.
-              </Text>
-              {draft.brandLogoUri ? (
-                <Pressable
-                  onPress={() => setDraft({ ...draft, brandLogoUri: null })}
-                  hitSlop={10}
-                  accessibilityLabel="Remove brand logo"
-                >
-                  <Ionicons name="trash-outline" size={24} color={colors.textMuted} />
-                </Pressable>
+                  </View>
+                </View>
               ) : null}
             </View>
-          </>
-        )}
+          </View>
+          <View style={wide ? s.wideRight : s.stack}>
+            <Segmented value={tab} onChange={setTab} options={tabs} testIDPrefix="sb-tab" oneRow />
+            {tab === 'design' ? (
+              <>
+                <Segmented
+                  value={draft.style}
+                  options={[
+                    { value: 'classic', label: 'Classic' },
+                    { value: 'compact', label: 'Bar' },
+                    { value: 'centered', label: 'Wide' },
+                    { value: 'otsv', label: 'Pro' },
+                  ]}
+                  onChange={(style) => setDraft({ ...draft, style })}
+                  testIDPrefix="sb-style"
+                  oneRow
+                />
+                <Text style={kitStyles.muted}>
+                  {isBoard
+                    ? 'Pro: drawn by the stream engine with a 5 s GOAL animation in team colours.'
+                    : 'Team names and colours are on the Team tabs; score, clock and logo on their own tabs.'}
+                </Text>
+              </>
+            ) : null}
+
+            {isBoard ? (
+              <>
+                {tab === 'logo' ? (
+                  <>
+                    <Group>
+                      <View style={s.logoRow}>
+                        <View style={s.logoThumb}>
+                          <Image
+                            source={
+                              draft.otsv.logoUri ? { uri: draft.otsv.logoUri } : DEFAULT_BOARD_LOGO
+                            }
+                            style={StyleSheet.absoluteFill}
+                            resizeMode="contain"
+                          />
+                        </View>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={s.logoTitle}>
+                            {draft.otsv.logoUri ? 'Your logo' : 'OTSV logo (default)'}
+                          </Text>
+                          <Text style={kitStyles.muted}>
+                            A square PNG with a transparent background looks best.
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={s.logoActions}>
+                        <Pressable
+                          onPress={() => void pickBoardLogo()}
+                          accessibilityRole="button"
+                          style={s.logoBtn}
+                          testID="otsv-logo-pick"
+                        >
+                          <Text style={s.logoBtnText}>
+                            {draft.otsv.logoUri ? 'Change logo' : 'Choose logo'}
+                          </Text>
+                        </Pressable>
+                        {draft.otsv.logoUri ? (
+                          <Pressable
+                            onPress={() => setOtsv({ logoUri: null })}
+                            accessibilityRole="button"
+                            style={s.logoBtn}
+                            testID="otsv-logo-default"
+                          >
+                            <Text style={s.logoBtnText}>Use OTSV logo</Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    </Group>
+                  </>
+                ) : null}
+                {tab === 'home' ? (
+                  <>
+                    <Group>
+                      <Row
+                        label="Name on the board"
+                        sub="Left side of the board"
+                        right={
+                          <TextInput
+                            value={draft.otsv.homeName}
+                            onChangeText={(homeName) =>
+                              setOtsv({ homeName: homeName.toUpperCase() })
+                            }
+                            maxLength={6}
+                            autoCapitalize="characters"
+                            style={s.input}
+                            testID="otsv-home-name"
+                          />
+                        }
+                      />
+                      <ColorRow
+                        label="Team Background Color"
+                        value={draft.otsv.homeColor}
+                        onPress={() => setPicking({ kind: 'otsv', key: 'homeColor' })}
+                        testID="otsv-homeColor"
+                      />
+                    </Group>
+                  </>
+                ) : null}
+                {tab === 'away' ? (
+                  <>
+                    <Group>
+                      <Row
+                        label="Team Name"
+                        right={
+                          <TextInput
+                            value={draft.away.name}
+                            onChangeText={(name) => setTeam('away', { name })}
+                            style={s.input}
+                            placeholder="Full name"
+                            placeholderTextColor={colors.textMuted}
+                            testID="otsv-away-name"
+                          />
+                        }
+                      />
+                      <Row
+                        divider
+                        label="Short Name"
+                        sub="Shown on the board (the match's team 2)"
+                        right={
+                          <TextInput
+                            value={draft.away.code}
+                            onChangeText={(code) => setTeam('away', { code: code.toUpperCase() })}
+                            maxLength={5}
+                            autoCapitalize="characters"
+                            style={s.input}
+                            testID="otsv-away-code"
+                          />
+                        }
+                      />
+                      <ColorRow
+                        label="Team Background Color"
+                        value={draft.otsv.awayColor}
+                        onPress={() => setPicking({ kind: 'otsv', key: 'awayColor' })}
+                        testID="otsv-awayColor"
+                      />
+                      <ColorRow
+                        label="Team Name Color"
+                        value={draft.otsv.awayTextColor}
+                        onPress={() => setPicking({ kind: 'otsv', key: 'awayTextColor' })}
+                        testID="otsv-awayTextColor"
+                      />
+                    </Group>
+                  </>
+                ) : null}
+                {tab === 'goal' ? (
+                  <>
+                    <Group>
+                      <SwitchRow
+                        label="Play when a score goes up"
+                        value={draft.otsv.effects}
+                        onChange={(effects) => setOtsv({ effects })}
+                        testID="otsv-effects"
+                      />
+                    </Group>
+                    <Text style={kitStyles.muted}>
+                      Score and clock come from the live screen buttons. Each goal plays a 5 second
+                      GOAL animation in the scoring team&apos;s colour, in the stream; taking a goal
+                      back stops it. The clock box uses a darker shade of team 1&apos;s colour.
+                    </Text>
+                    <Pressable
+                      onPress={() => setDraft({ ...draft, otsv: { ...DEFAULT_OTSV } })}
+                      accessibilityRole="button"
+                      testID="otsv-reset"
+                    >
+                      <Text style={s.reset}>Reset Pro design</Text>
+                    </Pressable>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+
+            {!isBoard &&
+              (['home', 'away'] as const)
+                .filter((side) => side === tab)
+                .map((side) => (
+                  <View key={side} style={{ gap: spacing.sm }}>
+                    <Group>
+                      <Row
+                        label="Team Name"
+                        right={
+                          <TextInput
+                            value={draft[side].name}
+                            onChangeText={(name) => setTeam(side, { name })}
+                            style={s.input}
+                            placeholder="Full name"
+                            placeholderTextColor={colors.textMuted}
+                            testID={`sb-${side}-name`}
+                          />
+                        }
+                      />
+                      <Row
+                        divider
+                        label="Short Name"
+                        sub="Shown on the scoreboard"
+                        right={
+                          <TextInput
+                            value={draft[side].code}
+                            onChangeText={(code) => setTeam(side, { code: code.toUpperCase() })}
+                            maxLength={5}
+                            autoCapitalize="characters"
+                            style={s.input}
+                            testID={`sb-${side}-code`}
+                          />
+                        }
+                      />
+                      <ColorRow
+                        label="Team Background Color"
+                        value={draft.colors[`${side}Bg`]}
+                        onPress={() => setPicking({ kind: 'classic', key: `${side}Bg` })}
+                        testID={`sb-${side}Bg`}
+                      />
+                      <ColorRow
+                        label="Team Name Color"
+                        value={draft.colors[`${side}Text`]}
+                        onPress={() => setPicking({ kind: 'classic', key: `${side}Text` })}
+                        testID={`sb-${side}Text`}
+                      />
+                    </Group>
+                  </View>
+                ))}
+
+            {!isBoard && tab === 'clock' ? (
+              <>
+                <Group>
+                  <ColorRow
+                    first
+                    label="Score Title Color"
+                    value={draft.colors.scoreText}
+                    onPress={() => setPicking({ kind: 'classic', key: 'scoreText' })}
+                    testID="sb-scoreText"
+                  />
+                  <ColorRow
+                    label="Set Background Color"
+                    value={draft.colors.scoreBg}
+                    onPress={() => setPicking({ kind: 'classic', key: 'scoreBg' })}
+                    testID="sb-scoreBg"
+                  />
+                  <ColorRow
+                    label="Game Title Color"
+                    value={draft.colors.clockText}
+                    onPress={() => setPicking({ kind: 'classic', key: 'clockText' })}
+                    testID="sb-clockText"
+                  />
+                  <ColorRow
+                    label="Game Background Color"
+                    value={draft.colors.clockBg}
+                    onPress={() => setPicking({ kind: 'classic', key: 'clockBg' })}
+                    testID="sb-clockBg"
+                  />
+                </Group>
+              </>
+            ) : null}
+            {!isBoard && tab === 'logo' ? (
+              <>
+                <View style={s.brandRow}>
+                  <Pressable
+                    onPress={() => void pickBrand()}
+                    style={s.brandBox}
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose media brand logo"
+                    testID="sb-brand"
+                  >
+                    {draft.brandLogoUri ? (
+                      <Image
+                        source={{ uri: draft.brandLogoUri }}
+                        style={StyleSheet.absoluteFill}
+                        resizeMode="contain"
+                      />
+                    ) : (
+                      <Ionicons name="image-outline" size={34} color={colors.textMuted} />
+                    )}
+                  </Pressable>
+                  <Text style={[kitStyles.muted, { flex: 1 }]}>
+                    Shown between the two scores. A square PNG with a transparent background works
+                    best.
+                  </Text>
+                  {draft.brandLogoUri ? (
+                    <Pressable
+                      onPress={() => setDraft({ ...draft, brandLogoUri: null })}
+                      hitSlop={10}
+                      accessibilityLabel="Remove brand logo"
+                    >
+                      <Ionicons name="trash-outline" size={24} color={colors.textMuted} />
+                    </Pressable>
+                  ) : null}
+                </View>
+              </>
+            ) : null}
+          </View>
+        </View>
       </Page>
 
       {picking ? (
@@ -602,6 +691,17 @@ function ColorChooser({
 }
 
 const s = StyleSheet.create({
+  stack: { gap: spacing.md },
+  wideBody: { flexDirection: 'row', gap: spacing.lg, alignItems: 'flex-start' },
+  wideLeft: { flex: 1 },
+  wideRight: { flex: 1.3, gap: spacing.sm },
+  headerSave: {
+    backgroundColor: ORANGE,
+    borderRadius: 999,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+  },
+  headerSaveText: { color: '#fff', fontSize: 16, fontWeight: '800' },
   preview: {
     backgroundColor: '#1C1C1E',
     borderRadius: radius.lg,
