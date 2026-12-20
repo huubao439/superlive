@@ -1,34 +1,39 @@
-import { PixelRatio, type HostInstance } from 'react-native';
+import { PixelRatio, Platform, type HostInstance } from 'react-native';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 
 export type CaptureResult = { uri: string; w: number; h: number };
 
 /**
  * Renders an off-screen overlay view to a transparent PNG file.
- * `width`/`height` are the view's size in layout units, which we treat as output pixels, so a
- * 640-wide scoreboard becomes a 640 px PNG designed for a 1920x1080 frame.
- * view-shot 6.1 takes width/height in points on iOS, hence the division by the pixel ratio.
+ * `width`/`height` are the view's size in layout units, which we treat as output pixels (a
+ * 540-wide scoreboard is designed for a 1920x1080 frame); they are returned as the layer's size.
  *
- * useRenderInContext: the overlay views live off-screen (OverlayCaptureHost puts them at
- * x = -12000). view-shot's default iOS path, drawViewHierarchyInRect, snapshots what the screen
- * shows, so off-screen views came back as blank transparent PNGs while still reporting success
- * (seen on device: scoreboard, banner and ticker were "on" but invisible). renderInContext draws
- * the layer tree directly and works off-screen; our overlay views are plain View/Text/Image,
- * which it handles. Android ignores the option.
+ * iOS: the overlay views live off-screen (OverlayCaptureHost puts them at x = -12000), so the
+ * capture uses view-shot's renderInContext mode; the default drawViewHierarchyInRect path
+ * snapshots what the screen shows. renderInContext always draws the view at its own size and
+ * the device scale, and does not fit it into a requested width/height: asking for
+ * width/ratio x height/ratio points captured only the top-left third on a 3x iPhone (twice,
+ * also with a scale transform inside the box). So no size is requested on iOS: the PNG is the
+ * whole view at device resolution (e.g. 1620x291 for the 540x97 scoreboard), and the engine
+ * scales each image to its layer's box anyway (HaishinKit ImageScreenObject), so it is just
+ * sharper. Android scales correctly with width/height in pixels.
  */
 export async function captureLayer(
   view: HostInstance,
   width: number,
   height: number,
 ): Promise<CaptureResult> {
-  const ratio = PixelRatio.get();
-  const uri = await captureRef(view, {
-    format: 'png',
-    result: 'tmpfile',
-    width: width / ratio,
-    height: height / ratio,
-    useRenderInContext: true,
-  });
+  const uri = await captureRef(
+    view,
+    Platform.OS === 'ios'
+      ? { format: 'png', result: 'tmpfile', useRenderInContext: true }
+      : {
+          format: 'png',
+          result: 'tmpfile',
+          width: width / PixelRatio.get(),
+          height: height / PixelRatio.get(),
+        },
+  );
   return { uri: toFileUri(uri), w: width, h: height };
 }
 

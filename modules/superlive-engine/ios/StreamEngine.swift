@@ -102,6 +102,14 @@ final class StreamEngine {
     if isRunning, let previous, Self.same(previous, newConfig) {
       return  // screens call this on every focus; nothing changed
     }
+    // A new camera mode (720p / 1080p / 4K capture) or frame rate is applied from a clean start,
+    // as reopening the app did: switching the preset and frame rate on a running session once left
+    // the camera stuck after trying 2K 60 fps, until the app was restarted. Not while streaming.
+    if isRunning, !isStreamActive, let previous,
+      Self.capturePreset(previous) != Self.capturePreset(newConfig) || previous.fps != newConfig.fps
+    {
+      await stopPreview()
+    }
     config = newConfig
     let size = CGSize(width: newConfig.width, height: newConfig.height)
 
@@ -118,10 +126,7 @@ final class StreamEngine {
     }
 
     try await mixer.setFrameRate(Float64(newConfig.fps))
-    // Capture at least the output size: 1440p comes from the 4K preset, scaled down by the mixer.
-    let shortSide = min(newConfig.width, newConfig.height)
-    await mixer.setSessionPreset(
-      shortSide > 1080 ? .hd4K3840x2160 : shortSide >= 1080 ? .hd1920x1080 : .hd1280x720)
+    await mixer.setSessionPreset(Self.capturePreset(newConfig))
     await mixer.setVideoOrientation(newConfig.orientation == "portrait" ? .portrait : .landscapeRight)
 
     let useCamera = newConfig.source == "camera"
@@ -544,6 +549,12 @@ final class StreamEngine {
     if let config {
       await mixer.setVideoOrientation(config.orientation == "portrait" ? .portrait : .landscapeRight)
     }
+  }
+
+  /// Capture at least the output size: 1440p comes from the 4K preset, scaled down by the mixer.
+  private static func capturePreset(_ config: VideoConfigRecord) -> AVCaptureSession.Preset {
+    let shortSide = min(config.width, config.height)
+    return shortSide > 1080 ? .hd4K3840x2160 : shortSide >= 1080 ? .hd1920x1080 : .hd1280x720
   }
 
   private static func same(_ a: VideoConfigRecord, _ b: VideoConfigRecord) -> Bool {

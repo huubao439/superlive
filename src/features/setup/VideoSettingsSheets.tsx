@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GlassSheet } from '../platforms/components';
 import { useLiveSettingsStore } from '../../store/liveSettingsStore';
 import {
+  effectiveFps,
   FPS_OPTIONS,
   QUALITY_IDS,
   QUALITY_PRESETS,
@@ -44,7 +45,7 @@ export function VideoSettingsSheets({
             <RadioCard
               key={id}
               title={qualityLabel(id, fps)}
-              body={`${p.description}. Requires ${req.uploadMbps.toFixed(1)} Mbps upload speed (consumes about ${req.gbPerHour.toFixed(2)} GB/hour)`}
+              body={`${p.description}${p.maxFps < fps ? `, up to ${p.maxFps} FPS` : ''}. Requires ${req.uploadMbps.toFixed(1)} Mbps upload speed (consumes about ${req.gbPerHour.toFixed(2)} GB/hour)`}
               selected={quality === id}
               onPress={() => {
                 setQuality(id);
@@ -60,20 +61,28 @@ export function VideoSettingsSheets({
   if (open === 'fps') {
     return (
       <GlassSheet title="FPS" onClose={() => onOpen(null)} maxHeight="85%" testID="sheet-fps">
-        {FPS_OPTIONS.map((f: Fps) => (
-          <RadioCard
-            key={f}
-            title={`${f} FPS`}
-            body={FPS_HINT[f]}
-            selected={fps === f}
-            onPress={() => {
-              setFps(f);
-              onOpen(null);
-            }}
-            testID={`fps-${f}`}
-          />
-        ))}
-        <Text style={s.fpsLine}>Your current FPS setting is {fps} FPS</Text>
+        {FPS_OPTIONS.map((f: Fps) => {
+          const max = QUALITY_PRESETS[quality].maxFps;
+          return (
+            <RadioCard
+              key={f}
+              title={`${f} FPS`}
+              body={
+                f > max
+                  ? `Not available at ${QUALITY_PRESETS[quality].badge}: up to ${max} FPS`
+                  : FPS_HINT[f]
+              }
+              selected={effectiveFps(quality, fps) === f}
+              disabled={f > max}
+              onPress={() => {
+                setFps(f);
+                onOpen(null);
+              }}
+              testID={`fps-${f}`}
+            />
+          );
+        })}
+        <Text style={s.fpsLine}>Your current FPS setting is {effectiveFps(quality, fps)} FPS</Text>
       </GlassSheet>
     );
   }
@@ -92,24 +101,28 @@ function RadioCard({
   title,
   body,
   selected,
+  disabled,
   onPress,
   testID,
 }: {
   title: string;
   body: string;
   selected: boolean;
+  disabled?: boolean;
   onPress: () => void;
   testID?: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="radio"
-      accessibilityState={{ selected, checked: selected }}
+      accessibilityState={{ selected, checked: selected, disabled }}
       testID={testID}
       style={({ pressed }) => [
         s.card,
         selected && s.cardOn,
+        disabled && { opacity: 0.4 },
         pressed && { backgroundColor: 'rgba(255,255,255,0.06)' },
       ]}
     >

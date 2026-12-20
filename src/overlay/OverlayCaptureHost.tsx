@@ -1,9 +1,10 @@
-import { useMemo, type ReactNode } from 'react';
-import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, type ReactNode } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { useNow } from '../hooks/useNow';
 import { elapsedMs, formatClock, type ClockDisplay, type Period } from '../match/clock';
 import { useMatchStore } from '../store/matchStore';
+import { useOverlayImageStore } from '../store/overlayImageStore';
 import { allItems, useOverlayStore } from '../store/overlayStore';
 import { HtmlRendererHost } from './html/HtmlRendererHost';
 import { fillTemplate, matchVars, overlayDocument, type MatchVars } from './html/variables';
@@ -213,6 +214,13 @@ function ImageSlot(props: {
 }) {
   const { id, uri, w, h, opacity } = props;
   const config = useMemo(() => ({ uri, w, h, opacity }), [uri, w, h, opacity]);
+  // On the phone an opaque picture goes to the engine as its own (already resized) file: a capture
+  // would only re-encode it, at 3x the size on iOS. Web keeps the capture (data URIs, CORS).
+  const direct = Platform.OS !== 'web' && !!uri && opacity >= 1;
+  useEffect(() => {
+    if (direct && uri) useOverlayImageStore.getState().setImage(id, { uri, w, h });
+  }, [direct, id, uri, w, h]);
+  if (direct) return null;
   return (
     <Slot id={id} content={config}>
       {(onImageLoad) => <ImageView config={config} onImageLoad={onImageLoad} />}
@@ -258,54 +266,17 @@ function Slot({
   content: unknown;
   children: (onImageLoad: () => void) => ReactNode;
 }) {
-  const { ref, onLayout, onImageLoad, size } = useLayerCapture(id, content);
-  if (CAPTURE_SCALE === 1) {
-    return (
-      // collapsable={false}: Android would otherwise flatten this view away and it couldn't be captured.
-      <View ref={ref} collapsable={false} onLayout={onLayout} style={styles.slot}>
-        {children(onImageLoad)}
-      </View>
-    );
-  }
-  // iOS: the PNG must be width x height device pixels, i.e. width/ratio x height/ratio points.
-  // view-shot's renderInContext mode (needed off-screen, see lib/capture.ts) draws the view at its
-  // own size without fitting it into that box, which once captured only the top-left third. So the
-  // captured box is the shrunk size and the content inside is scaled down to fit it exactly.
-  // The wide scaler keeps the content's natural layout (nothing wraps inside the small box).
+  const { ref, onLayout, onImageLoad } = useLayerCapture(id, content);
   return (
-    <View
-      ref={ref}
-      collapsable={false}
-      style={[
-        styles.slot,
-        styles.box,
-        size && { width: size.w * CAPTURE_SCALE, height: size.h * CAPTURE_SCALE },
-      ]}
-    >
-      <View style={styles.scaler}>
-        <View onLayout={onLayout} style={styles.slot}>
-          {children(onImageLoad)}
-        </View>
-      </View>
+    // collapsable={false}: Android would otherwise flatten this view away and it couldn't be captured.
+    <View ref={ref} collapsable={false} onLayout={onLayout} style={styles.slot}>
+      {children(onImageLoad)}
     </View>
   );
 }
-
-/** Points per output pixel for captured views (1 except on iOS, see Slot). */
-const CAPTURE_SCALE = Platform.OS === 'ios' ? 1 / PixelRatio.get() : 1;
 
 const styles = StyleSheet.create({
   // Off-screen (to the left, so it never adds scrollbars) and wide enough that nothing wraps.
   host: { position: 'absolute', left: -12000, top: 0, width: 10000, alignItems: 'flex-start' },
   slot: { alignSelf: 'flex-start', backgroundColor: 'transparent' },
-  box: { overflow: 'hidden' },
-  scaler: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    width: 10000,
-    alignItems: 'flex-start',
-    transform: [{ scale: CAPTURE_SCALE }],
-    transformOrigin: 'top left',
-  },
 });

@@ -18,6 +18,7 @@ import { GlassIcon as RoundIcon, RedSwitch, type IconName } from '../components/
 import { Button, Segmented } from '../components/ui';
 import { engine, EnginePreview } from '../engine';
 import { BroadcastBanner } from '../features/live/BroadcastBanner';
+import { DraggablePanel, type PanelBounds } from '../features/live/DraggablePanel';
 import { useEnginePreview } from '../features/live/useEnginePreview';
 import { useOrientationLock } from '../features/live/useOrientationLock';
 import { useNow } from '../hooks/useNow';
@@ -25,6 +26,7 @@ import { confirm } from '../lib/confirm';
 import { hasOpenBroadcast, startLive, stopLive } from '../live/controller';
 import { elapsedMs, formatClock, PERIODS } from '../match/clock';
 import { DEFAULT_SCOREBOARD_COLORS } from '../overlay/defaults';
+import { scoreOnAir } from '../overlay/layers';
 import { isStreamActive, useEngineStore } from '../store/engineStore';
 import { useLiveSettingsStore } from '../store/liveSettingsStore';
 import { useLiveTargetStore, type LiveTarget } from '../store/liveTargetStore';
@@ -65,7 +67,8 @@ export default function LiveScreen() {
   useOrientationLock(orientation);
   const insets = useSafeAreaInsets();
   // A phone on its side is short: smaller buttons so the side columns fit between top and bottom.
-  const compact = useWindowDimensions().height < 520;
+  const win = useWindowDimensions();
+  const compact = win.height < 520;
   const btn = compact ? 42 : 50;
   const status = useEngineStore((s) => s.status);
   const stats = useEngineStore((s) => s.stats);
@@ -260,11 +263,14 @@ export default function LiveScreen() {
         ) : null}
       </View>
 
-      {/* Left: clock, match menu, scores */}
+      {/* Clock, match menu, scores: only with a score on air; drag the grip to move them. */}
       <MatchColumn
-        left={insets.left + spacing.md}
-        top={insets.top + 60}
-        bottom={insets.bottom + spacing.sm}
+        bounds={{
+          left: insets.left + spacing.md,
+          top: insets.top + 60,
+          right: win.width - insets.right - spacing.md,
+          bottom: win.height - insets.bottom - spacing.sm,
+        }}
         compact={compact}
         onMore={() => setPanel(panel === 'match' ? null : 'match')}
       />
@@ -459,19 +465,23 @@ function OverlayChips() {
   );
 }
 
+/**
+ * Clock, match menu and one score button per team. Shown only while the stream shows a score
+ * (an on-air overlay with a scoreboard or score HTML), so they always go together; the column can
+ * be dragged anywhere by its grip and remembers where.
+ */
 function MatchColumn({
-  left,
-  top,
-  bottom,
+  bounds,
   onMore,
   compact,
 }: {
-  left: number;
-  top: number;
-  bottom: number;
+  bounds: PanelBounds;
   onMore: () => void;
   compact: boolean;
 }) {
+  const onAir = useOverlayStore((s) => scoreOnAir(s.groups));
+  const matchPos = useLiveSettingsStore((s) => s.matchPos);
+  const setMatchPos = useLiveSettingsStore((s) => s.setMatchPos);
   const small = compact ? styles.roundCompact : null;
   const setup = useMatchStore((s) => s.setup);
   const match = useMatchStore();
@@ -484,10 +494,14 @@ function MatchColumn({
   const sbColors = sb?.kind === 'scoreboard' ? sb.colors : DEFAULT_SCOREBOARD_COLORS;
   const now = useNow(match.clock.running ? 250 : null);
   const clock = formatClock(match.period, elapsedMs(match.clock, now), setup.halfLengthMin);
+  if (!onAir) return null;
   return (
-    <View
-      style={[styles.side, { left, top, bottom }, compact && { gap: spacing.sm }]}
-      pointerEvents="box-none"
+    <DraggablePanel
+      pos={matchPos}
+      onMove={setMatchPos}
+      bounds={bounds}
+      gap={compact ? spacing.sm : spacing.md}
+      testID="live-match-column"
     >
       <Pressable
         onPress={match.toggleClock}
@@ -534,7 +548,7 @@ function MatchColumn({
         onChange={match.changeScore}
         compact={compact}
       />
-    </View>
+    </DraggablePanel>
   );
 }
 

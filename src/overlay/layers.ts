@@ -1,5 +1,6 @@
 import type { OverlayLayer } from '../engine';
 import { layerRect, type Orientation, type Size } from './geometry';
+import { usedVariables } from './html/variables';
 import type { OverlayGroup } from './types';
 
 export type LayerImage = { uri: string } & Size;
@@ -65,4 +66,24 @@ export function diffLayers(prev: OverlayLayer[], next: OverlayLayer[]): LayerDif
     if (a.uri !== b.uri) updates.push({ id: b.id, uri: b.uri });
   }
   return updates.length ? { kind: 'images', updates } : { kind: 'none' };
+}
+
+const SCORE_VARIABLES = new Set(['homeScore', 'awayScore', 'clock', 'extraTime', 'period']);
+
+/**
+ * Whether the stream shows a score or clock right now: an on-air overlay holds a shown scoreboard,
+ * or an HTML item that uses score / clock placeholders. The live screen shows its clock and score
+ * buttons only then.
+ */
+export function scoreOnAir(groups: OverlayGroup[]): boolean {
+  return groups.some(
+    (g) =>
+      g.visible &&
+      g.items.some(
+        (o) =>
+          o.visible &&
+          (o.kind === 'scoreboard' ||
+            (o.kind === 'html' && usedVariables(o.html).some((v) => SCORE_VARIABLES.has(v)))),
+      ),
+  );
 }

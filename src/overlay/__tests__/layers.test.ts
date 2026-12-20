@@ -1,5 +1,5 @@
 import { createBanner, createGroup, createHtml, createScoreboard, createTicker } from '../defaults';
-import { buildOverlayLayers, diffLayers, type LayerImages } from '../layers';
+import { buildOverlayLayers, diffLayers, scoreOnAir, type LayerImages } from '../layers';
 import type { Overlay } from '../types';
 
 /** Old-style flat list: each item in its own overlay, on air when the item says visible. */
@@ -90,5 +90,21 @@ describe('overlay layers', () => {
       [hiddenItem.id, false],
     ]);
     expect(on.map((l) => l.zIndex)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('scoreOnAir', () => {
+  it('is true only while a shown scoreboard or score HTML is in an on-air overlay', () => {
+    const sb = createScoreboard();
+    const banner = createBanner();
+    const html = { ...createHtml(), html: '<b>{{homeScore}} - {{awayScore}}</b>' };
+    const plain = { ...createHtml(), html: '<b>{{tournament}}</b>' };
+    expect(scoreOnAir([createGroup('A', [sb])])).toBe(false);
+    expect(scoreOnAir([{ ...createGroup('A', [sb]), visible: true }])).toBe(true);
+    expect(scoreOnAir([{ ...createGroup('A', [{ ...sb, visible: false }]), visible: true }])).toBe(
+      false,
+    );
+    expect(scoreOnAir([{ ...createGroup('B', [banner, plain]), visible: true }])).toBe(false);
+    expect(scoreOnAir([{ ...createGroup('C', [banner, html]), visible: true }])).toBe(true);
   });
 });

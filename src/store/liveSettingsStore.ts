@@ -11,10 +11,16 @@ type LiveSettingsState = {
   fps: Fps;
   orientation: Orientation;
   source: VideoConfig['source'];
+  /**
+   * Where the live screen's clock and score buttons were dragged: top-left corner as fractions of
+   * the screen. null = the default place on the left.
+   */
+  matchPos: { x: number; y: number } | null;
   setQuality: (q: QualityId) => void;
   setFps: (fps: Fps) => void;
   setOrientation: (o: Orientation) => void;
   setSource: (s: VideoConfig['source']) => void;
+  setMatchPos: (pos: { x: number; y: number } | null) => void;
 };
 
 /** Go Live choices, remembered between sessions. */
@@ -25,10 +31,12 @@ export const useLiveSettingsStore = create<LiveSettingsState>()(
       fps: 30,
       orientation: 'landscape',
       source: 'camera',
+      matchPos: null,
       setQuality: (quality) => set({ quality }),
       setFps: (fps) => set({ fps }),
       setOrientation: (orientation) => set({ orientation }),
       setSource: (source) => set({ source }),
+      setMatchPos: (matchPos) => set({ matchPos }),
     }),
     {
       name: 'superlive.liveSettings',
@@ -39,6 +47,7 @@ export const useLiveSettingsStore = create<LiveSettingsState>()(
         fps: s.fps,
         orientation: s.orientation,
         source: s.source,
+        matchPos: s.matchPos,
       }),
       // v1 stored "720p30"-style ids with the frame rate baked in.
       migrate: (persisted, version) => {

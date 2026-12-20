@@ -17,7 +17,7 @@ import { useLiveSettingsStore } from '../store/liveSettingsStore';
 import { describeTarget, useLiveTargetStore, type LiveTarget } from '../store/liveTargetStore';
 import { useMatchStore } from '../store/matchStore';
 import { useOverlayStore } from '../store/overlayStore';
-import { bitrateFor, QUALITY_PRESETS } from '../stream/quality';
+import { bitrateFor, effectiveFps, QUALITY_PRESETS } from '../stream/quality';
 import { colors, radius, spacing } from '../theme';
 
 /** Watch link to share before going live, when the platform gives one up front. */
@@ -146,7 +146,7 @@ export default function SetupScreen() {
               sub={`${(bitrateFor(quality, fps) / 1000).toFixed(1)} Mbps`}
               onPress={() => setSheet('fps')}
               testID="setup-fps"
-              glyph={<BoxText text={String(fps)} />}
+              glyph={<BoxText text={String(effectiveFps(quality, fps))} />}
             />
             <Tool
               label="Overlay"

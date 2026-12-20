@@ -1,5 +1,11 @@
 import { maskKey, validateDestination, type DestinationDraft } from '../destinations';
-import { migrateQualityId, qualityRequirement, videoConfigFor } from '../quality';
+import {
+  effectiveFps,
+  migrateQualityId,
+  qualityLabel,
+  qualityRequirement,
+  videoConfigFor,
+} from '../quality';
 
 const draft = (patch: Partial<DestinationDraft> = {}): DestinationDraft => ({
   name: 'YT',
@@ -75,6 +81,14 @@ describe('quality presets', () => {
     expect(videoConfigFor('1080p', 25, 'landscape', 'camera').bitrateKbps).toBe(4500);
     const q = videoConfigFor('1440p', 30, 'landscape', 'camera');
     expect([q.width, q.height, q.bitrateKbps]).toEqual([2560, 1440, 9000]);
+  });
+
+  it('caps 2K at 30 fps (60 froze the iPhone) and keeps 60 for 1080p', () => {
+    const q = videoConfigFor('1440p', 60, 'landscape', 'camera');
+    expect([q.fps, q.bitrateKbps]).toEqual([30, 9000]);
+    expect(effectiveFps('1440p', 25)).toBe(25);
+    expect(effectiveFps('1080p', 60)).toBe(60);
+    expect(qualityLabel('1440p', 60)).toBe('1440p30');
   });
 
   it('states the upload needed and data used per hour', () => {
