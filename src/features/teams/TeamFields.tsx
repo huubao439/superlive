@@ -6,21 +6,27 @@ import type { Team } from '../../overlay/types';
 import { useMatchStore, type Side } from '../../store/matchStore';
 import { colors, spacing } from '../../theme';
 
-/** One team's name, code, colour and logo; `wide` puts the colours in a second column. */
+/**
+ * One team's name, code, colour and logo; `wide` puts the colours in a second column. Edits go to
+ * the Teams screen unless `onChange` takes them (a scoreboard's own copy).
+ */
 export function TeamFields({
   side,
   team,
   wide,
   hideTitle,
+  onChange,
 }: {
   side: Side;
   team: Team;
   wide?: boolean;
   /** The screen already says which team (a tab). */
   hideTitle?: boolean;
+  /** Where edits go; default: the Teams screen (match setup). */
+  onChange?: (patch: Partial<Team>) => void;
 }) {
   const updateTeam = useMatchStore((s) => s.updateTeam);
-  const set = (patch: Partial<Team>) => updateTeam(side, patch);
+  const set = (patch: Partial<Team>) => (onChange ? onChange(patch) : updateTeam(side, patch));
   const pickLogo = async () => {
     const img = await safePickImage({ maxSize: 512, format: 'png' });
     if (img) set({ logoUri: img.uri });

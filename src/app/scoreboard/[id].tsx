@@ -29,6 +29,7 @@ import { useNow } from '../../hooks/useNow';
 import { elapsedMs, formatClock } from '../../match/clock';
 import { boardState, DEFAULT_OTSV, OTSV_SIZE, otsvSettings } from '../../overlay/otsv';
 import type { OtsvSettings, ScoreboardColors, ScoreboardStyle, Team } from '../../overlay/types';
+import { scoreboardSetup, withTeamPatch } from '../../overlay/scoreboardTeams';
 import { CLASSIC_W, ScoreboardView } from '../../overlay/views/ScoreboardView';
 import { useLiveSettingsStore } from '../../store/liveSettingsStore';
 import { useMatchStore, type Side } from '../../store/matchStore';
@@ -84,18 +85,18 @@ export default function ScoreboardSettingScreen() {
   const match = useMatchStore();
   const orientation = useLiveSettingsStore((s) => s.orientation);
   useOrientationLock(orientation);
-  const [draft, setDraft] = useState<Draft | null>(() =>
-    overlay?.kind === 'scoreboard'
-      ? {
-          home: { name: setup.home.name, code: setup.home.code },
-          away: { name: setup.away.name, code: setup.away.code },
-          colors: { ...overlay.colors },
-          brandLogoUri: overlay.brandLogoUri,
-          style: overlay.style,
-          otsv: otsvSettings(overlay),
-        }
-      : null,
-  );
+  const [draft, setDraft] = useState<Draft | null>(() => {
+    if (overlay?.kind !== 'scoreboard') return null;
+    const own = scoreboardSetup(setup, overlay);
+    return {
+      home: { name: own.home.name, code: own.home.code },
+      away: { name: own.away.name, code: own.away.code },
+      colors: { ...overlay.colors },
+      brandLogoUri: overlay.brandLogoUri,
+      style: overlay.style,
+      otsv: otsvSettings(overlay),
+    };
+  });
   const [picking, setPicking] = useState<Picking | null>(null);
   const [tabChoice, setTab] = useState<SbTab>('home');
   // One tab at a time so the screen fits; on its side the preview sits left of the tabs.
@@ -134,11 +135,12 @@ export default function ScoreboardSettingScreen() {
     const img = await safePickImage({ maxSize: 512, format: 'png' });
     if (img) setDraft({ ...draft, brandLogoUri: img.uri });
   };
+  // Team names are this scoreboard's own: the Teams screen and other overlays stay as they are.
   const save = () => {
-    const { updateTeam } = useMatchStore.getState();
-    updateTeam('home', draft.home);
-    updateTeam('away', draft.away);
+    const home = withTeamPatch(setup, overlay, 'home', draft.home);
+    const teams = withTeamPatch(setup, { teams: home }, 'away', draft.away);
     useOverlayStore.getState().update(overlay.id, {
+      teams,
       colors: draft.colors,
       brandLogoUri: draft.brandLogoUri,
       style: draft.style,
@@ -147,10 +149,11 @@ export default function ScoreboardSettingScreen() {
     back();
   };
 
+  const base = scoreboardSetup(setup, overlay);
   const config = {
-    ...setup,
-    home: { ...setup.home, ...draft.home },
-    away: { ...setup.away, ...draft.away },
+    ...base,
+    home: { ...base.home, ...draft.home },
+    away: { ...base.away, ...draft.away },
     style: draft.style,
     colors: draft.colors,
     brandLogoUri: draft.brandLogoUri,
@@ -271,7 +274,7 @@ export default function ScoreboardSettingScreen() {
                         </View>
                         <View style={{ flex: 1, gap: 2 }}>
                           <Text style={s.logoTitle}>
-                            {draft.otsv.logoUri ? 'Your logo' : 'OTSV logo (default)'}
+                            {draft.otsv.logoUri ? 'Your logo' : 'Score Board Logo (default)'}
                           </Text>
                           <Text style={kitStyles.muted}>
                             A square PNG with a transparent background looks best.
@@ -296,7 +299,7 @@ export default function ScoreboardSettingScreen() {
                             style={s.logoBtn}
                             testID="otsv-logo-default"
                           >
-                            <Text style={s.logoBtnText}>Use OTSV logo</Text>
+                            <Text style={s.logoBtnText}>Use Score Board Logo</Text>
                           </Pressable>
                         ) : null}
                       </View>
@@ -317,6 +320,8 @@ export default function ScoreboardSettingScreen() {
                             }
                             maxLength={6}
                             autoCapitalize="characters"
+                            placeholder={(draft.home.code || 'HOME').toUpperCase()}
+                            placeholderTextColor={colors.textMuted}
                             style={s.input}
                             testID="otsv-home-name"
                           />
@@ -350,7 +355,7 @@ export default function ScoreboardSettingScreen() {
                       <Row
                         divider
                         label="Short Name"
-                        sub="Shown on the board (the match's team 2)"
+                        sub="Shown on the board"
                         right={
                           <TextInput
                             value={draft.away.code}

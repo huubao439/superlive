@@ -187,7 +187,7 @@ function DestinationForm({
         label="Name"
         value={draft.name}
         onChangeText={(name) => update({ name })}
-        placeholder="e.g. OTSV YouTube"
+        placeholder="e.g. My YouTube"
         error={errors.name}
         testID="dest-name"
       />

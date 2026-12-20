@@ -24,10 +24,17 @@ import {
   type ImageOverlay,
   type Overlay,
   type ScoreboardOverlay,
+  type Team,
   type TickerOverlay,
   type WebOverlay,
 } from '../../overlay/types';
 import { normalizeUrl } from '../../overlay/defaults';
+import {
+  hasOwnTeams,
+  ownTournament,
+  scoreboardSetup,
+  withTeamPatch,
+} from '../../overlay/scoreboardTeams';
 import { confirm } from '../../lib/confirm';
 import { useMatchStore } from '../../store/matchStore';
 import { useOverlayImageStore } from '../../store/overlayImageStore';
@@ -60,11 +67,16 @@ export function OverlayContentFields({ overlay }: { overlay: Overlay }) {
   );
 }
 
-/** Scoreboard: style, tournament and both teams (name, code, colour, logo) right here. */
+/**
+ * Scoreboard: style, tournament and both teams (name, code, colour, logo) right here. They are
+ * this scoreboard's own: the Teams screen and other overlays are not changed.
+ */
 function ScoreboardFields({ overlay }: { overlay: ScoreboardOverlay }) {
   const update = useOverlayStore((s) => s.update);
   const setup = useMatchStore((s) => s.setup);
-  const updateSetup = useMatchStore((s) => s.updateSetup);
+  const own = scoreboardSetup(setup, overlay);
+  const setTeam = (side: 'home' | 'away', patch: Partial<Team>) =>
+    update(overlay.id, { teams: withTeamPatch(setup, overlay, side, patch) });
   return (
     <>
       <Segmented
@@ -79,20 +91,32 @@ function ScoreboardFields({ overlay }: { overlay: ScoreboardOverlay }) {
       />
       <Field
         label="Tournament (optional)"
-        value={setup.tournament}
-        onChangeText={(tournament) => updateSetup({ tournament })}
-        placeholder="e.g. OTSV League"
+        value={own.tournament}
+        onChangeText={(tournament) =>
+          update(overlay.id, { tournament: ownTournament(setup, tournament) })
+        }
+        placeholder="e.g. Sunday League"
         testID="sb-tournament"
       />
       <View style={styles.teamCard}>
-        <TeamFields side="home" team={setup.home} />
+        <TeamFields side="home" team={own.home} onChange={(p) => setTeam('home', p)} />
       </View>
       <View style={styles.teamCard}>
-        <TeamFields side="away" team={setup.away} />
+        <TeamFields side="away" team={own.away} onChange={(p) => setTeam('away', p)} />
       </View>
       <Text style={kitStyles.muted}>
-        Teams are shared by every scoreboard and HTML overlay ({'{{homeName}}'}, {'{{awayCode}}'}…).
+        These apply to this scoreboard only. The Teams screen holds the defaults used by new
+        scoreboards and HTML overlays ({'{{homeName}}'}, {'{{awayCode}}'}…).
       </Text>
+      {hasOwnTeams(overlay) ? (
+        <Button
+          label="Use the Teams screen's names and logos"
+          size="sm"
+          variant="ghost"
+          onPress={() => update(overlay.id, { teams: undefined, tournament: undefined })}
+          testID="sb-teams-reset"
+        />
+      ) : null}
     </>
   );
 }

@@ -48,7 +48,7 @@ export default function TeamsScreen() {
             label="Tournament (optional)"
             value={setup.tournament}
             onChangeText={(tournament) => updateSetup({ tournament })}
-            placeholder="e.g. OTSV League"
+            placeholder="e.g. Sunday League"
             testID="setup-tournament"
           />
           <Stepper

@@ -2,12 +2,13 @@ import type { BoardState } from '../engine';
 import type { MatchSetup, OtsvSettings, Overlay, ScoreboardOverlay } from './types';
 
 /**
- * The OTSV scoreboard: drawn by the streaming engine every frame (so its GOAL animation is in the
+ * The Pro scoreboard: drawn by the streaming engine every frame (so its GOAL animation is in the
  * outgoing video, not only on screen). The app feeds it the score, team 2's short name and the
  * clock; it also keeps a PNG of the board at rest for the editor and thumbnails.
  */
 export const DEFAULT_OTSV: OtsvSettings = {
-  homeName: 'OTSV',
+  /** Empty = team 1's short name. */
+  homeName: '',
   homeColor: '#BB0E68',
   awayColor: '#EF0107',
   awayTextColor: '#FFFFFF',
@@ -41,7 +42,7 @@ export function boardState(
     design: 'otsv',
     home: homeScore,
     away: awayScore,
-    homeName: settings.homeName.toUpperCase() || 'OTSV',
+    homeName: (settings.homeName || setup.home.code || setup.home.name || 'HOME').toUpperCase(),
     awayName: boardAwayName(setup),
     homeColor: settings.homeColor,
     awayColor: settings.awayColor,

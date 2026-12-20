@@ -28,6 +28,7 @@ import { hasOpenBroadcast, startLive, stopLive } from '../live/controller';
 import { elapsedMs, formatClock, PERIODS } from '../match/clock';
 import { DEFAULT_SCOREBOARD_COLORS } from '../overlay/defaults';
 import { scoreOnAir } from '../overlay/layers';
+import { scoreboardSetup } from '../overlay/scoreboardTeams';
 import { otsvSettings } from '../overlay/otsv';
 import { isStreamActive, useEngineStore } from '../store/engineStore';
 import { useLiveSettingsStore } from '../store/liveSettingsStore';
@@ -630,6 +631,12 @@ function MatchColumn({
             };
           })()
         : sb.colors;
+  // ...and its team names (a scoreboard may have its own).
+  const shown = sb?.kind === 'scoreboard' ? scoreboardSetup(setup, sb) : setup;
+  const homeCode =
+    sb?.kind === 'scoreboard' && sb.style === 'otsv'
+      ? otsvSettings(sb).homeName || shown.home.code
+      : shown.home.code;
   const now = useNow(match.clock.running ? 250 : null);
   const clock = formatClock(match.period, elapsedMs(match.clock, now), setup.halfLengthMin);
   if (!onAir) return null;
@@ -671,7 +678,7 @@ function MatchColumn({
       <View style={tiny ? styles.scoreRow : { gap: compact ? spacing.sm : spacing.md }}>
         <ScoreButton
           side="home"
-          code={setup.home.code}
+          code={homeCode}
           bg={sbColors.homeBg}
           fg={sbColors.homeText}
           score={match.homeScore}
@@ -680,7 +687,7 @@ function MatchColumn({
         />
         <ScoreButton
           side="away"
-          code={setup.away.code}
+          code={shown.away.code}
           bg={sbColors.awayBg}
           fg={sbColors.awayText}
           score={match.awayScore}

@@ -10,7 +10,15 @@ import { allItems, useOverlayStore } from '../store/overlayStore';
 import { HtmlRendererHost } from './html/HtmlRendererHost';
 import { fillTemplate, matchVars, overlayDocument, type MatchVars } from './html/variables';
 import { boardState, OTSV_SIZE, otsvSettings } from './otsv';
-import type { MatchSetup, OtsvSettings, Overlay, ScoreboardColors, ScoreboardStyle } from './types';
+import { scoreboardSetup } from './scoreboardTeams';
+import type {
+  MatchSetup,
+  OtsvSettings,
+  Overlay,
+  ScoreboardColors,
+  ScoreboardOverlay,
+  ScoreboardStyle,
+} from './types';
 import { useHtmlCapture } from './useHtmlCapture';
 import { useLayerCapture } from './useLayerCapture';
 import { WebPageCapture } from './web/WebPageCapture';
@@ -121,17 +129,7 @@ function ViewOverlay({
 }) {
   switch (overlay.kind) {
     case 'scoreboard':
-      if (overlay.style === 'otsv')
-        return <BoardSlot id={overlay.id} settings={otsvSettings(overlay)} live={live} />;
-      return (
-        <ScoreboardSlot
-          id={overlay.id}
-          style={overlay.style}
-          colors={overlay.colors}
-          brandLogoUri={overlay.brandLogoUri}
-          live={live}
-        />
-      );
+      return <ScoreboardItem overlay={overlay} live={live} />;
     case 'image':
       return (
         <ImageSlot
@@ -162,6 +160,27 @@ function ViewOverlay({
         />
       );
   }
+}
+
+/** A scoreboard sees the Teams screen plus its own team changes (scoreboardSetup). */
+function ScoreboardItem({ overlay, live }: { overlay: ScoreboardOverlay; live: Live }) {
+  const { teams, tournament } = overlay;
+  const setup = useMemo(
+    () => scoreboardSetup(live.setup, { teams, tournament }),
+    [live.setup, teams, tournament],
+  );
+  const own = useMemo(() => (setup === live.setup ? live : { ...live, setup }), [live, setup]);
+  if (overlay.style === 'otsv')
+    return <BoardSlot id={overlay.id} settings={otsvSettings(overlay)} live={own} />;
+  return (
+    <ScoreboardSlot
+      id={overlay.id}
+      style={overlay.style}
+      colors={overlay.colors}
+      brandLogoUri={overlay.brandLogoUri}
+      live={own}
+    />
+  );
 }
 
 function ScoreboardSlot({
@@ -210,7 +229,7 @@ function ScoreboardSlot({
 }
 
 /**
- * Pro (OTSV) board: its live state goes to the engine (which draws it every frame, GOAL animation
+ * Pro board: its live state goes to the engine (which draws it every frame, GOAL animation
  * included); a PNG of it at rest is kept for the editor and thumbnails.
  */
 function BoardSlot({ id, settings, live }: { id: string; settings: OtsvSettings; live: Live }) {

@@ -7,13 +7,16 @@
 
 export type Team = {
   name: string;
-  /** Short name (up to 5 letters) shown on the scoreboard, e.g. "OTSV". */
+  /** Short name (up to 5 letters) shown on the scoreboard, e.g. "HOME". */
   code: string;
   color: string;
   logoUri: string | null;
 };
 
-/** Teams and match settings, shared by every scoreboard and HTML overlay (matchStore). */
+/**
+ * Teams and match settings (matchStore): the defaults for every scoreboard and HTML overlay. A
+ * scoreboard may override them for itself (ScoreboardOverlay.teams / .tournament).
+ */
 export type MatchSetup = {
   /** Optional line above the scoreboard; empty string hides it. */
   tournament: string;
@@ -38,7 +41,7 @@ export type OtsvSettings = {
   awayTextColor: string;
   /** Play the GOAL animation when a score goes up. */
   effects: boolean;
-  /** Picture in the middle of the board; null/missing = the OTSV logo. */
+  /** Picture in the middle of the board; null/missing = the built-in Score Board Logo. */
   logoUri?: string | null;
 };
 
@@ -99,9 +102,18 @@ export type ScoreboardOverlay = OverlayBase & {
   colors: ScoreboardColors;
   /** "Media brand logo" between the two scores; null shows a dash. */
   brandLogoUri: string | null;
-  /** OTSV board settings (style 'otsv'); missing fields use DEFAULT_OTSV. */
+  /** Pro board settings (style 'otsv'); missing fields use DEFAULT_OTSV. */
   otsv?: OtsvSettings;
+  /**
+   * This scoreboard's own team details, edited in the overlay; a missing field follows the Teams
+   * screen. Editing them never changes the Teams screen or other overlays.
+   */
+  teams?: { home?: TeamOverride; away?: TeamOverride };
+  /** This scoreboard's own tournament line; missing = the Teams screen's. */
+  tournament?: string;
 };
+
+export type TeamOverride = Partial<Team>;
 
 /**
  * Your own HTML + CSS, rendered at width×height px (1080p frame pixels) on a transparent

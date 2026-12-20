@@ -3,6 +3,8 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  KeyboardAvoidingView,
+  Platform as RNPlatform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +14,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Glass } from '../../components/Glass';
 import { ChoiceCard, Fab, Page, RedSwitch, ScreenHeader, kitStyles } from '../../components/kit';
 import { Button, Field } from '../../components/ui';
 import type { Platform } from '../../stream/destinations';
@@ -469,6 +470,11 @@ export function ChipsRow<T extends string>({
 }
 
 /** Bottom sheet with a liquid-glass surface (Add overlay, Edit, Layers). */
+/**
+ * Popup used everywhere (colour, layers, add overlay, quality…). Upright it slides up from the
+ * bottom; on a phone turned sideways it is a centred card that may use nearly the full height, so
+ * its content is never squeezed into a strip. Solid background, so nothing behind shows through.
+ */
 export function GlassSheet({
   title,
   onClose,
@@ -483,30 +489,49 @@ export function GlassSheet({
   testID?: string;
 }) {
   const insets = useSafeAreaInsets();
+  const win = useWindowDimensions();
+  const landscape = win.width > win.height;
+  const sheetStyle = landscape
+    ? [
+        styles.sheet,
+        styles.sheetCard,
+        {
+          width: Math.min(620, win.width - insets.left - insets.right - 48),
+          maxHeight: win.height - Math.max(insets.top, 12) - Math.max(insets.bottom, 12) - 16,
+        },
+      ]
+    : [styles.sheet, { maxHeight, paddingBottom: insets.bottom + spacing.md }];
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <KeyboardAvoidingView
+      style={StyleSheet.absoluteFill}
+      behavior={RNPlatform.OS === 'ios' ? 'padding' : undefined}
+      pointerEvents="box-none"
+    >
       <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
-      <View style={styles.sheetWrap} pointerEvents="box-none">
-        <Glass
-          style={[styles.sheet, { maxHeight, paddingBottom: insets.bottom + spacing.md }]}
-          testID={testID}
-        >
-          <View style={styles.sheetHandle} />
+      <View style={landscape ? styles.sheetCenter : styles.sheetWrap} pointerEvents="box-none">
+        <View style={sheetStyle} testID={testID}>
+          {landscape ? null : <View style={styles.sheetHandle} />}
           <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>{title}</Text>
+            <Text
+              style={[styles.sheetTitle, landscape && styles.sheetTitleSmall]}
+              numberOfLines={1}
+            >
+              {title}
+            </Text>
             <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close sheet">
-              <Ionicons name="close" size={26} color="#fff" />
+              <Ionicons name="close" size={landscape ? 22 : 26} color="#fff" />
             </Pressable>
           </View>
           <ScrollView
+            style={styles.sheetScroll}
             contentContainerStyle={{ gap: spacing.md, paddingBottom: spacing.md }}
             keyboardShouldPersistTaps="handled"
           >
             {children}
           </ScrollView>
-        </Glass>
+        </View>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -596,9 +621,18 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.35)',
+    backgroundColor: 'rgba(0,0,0,0.55)',
   },
   sheetWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
+  sheetCenter: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sheet: {
     width: '100%',
     maxWidth: 760,
@@ -607,7 +641,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     gap: spacing.sm,
+    overflow: 'hidden',
+    backgroundColor: '#1C1C1F',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.16)',
   },
+  sheetCard: {
+    borderRadius: 22,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.sm,
+  },
+  sheetScroll: { flexGrow: 0 },
   sheetHandle: {
     alignSelf: 'center',
     width: 40,
@@ -616,5 +660,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.35)',
   },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sheetTitle: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  sheetTitle: { color: '#fff', fontSize: 22, fontWeight: '800', flexShrink: 1 },
+  sheetTitleSmall: { fontSize: 18 },
 });
