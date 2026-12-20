@@ -73,8 +73,18 @@ if (-not $runId) { throw 'Could not find the workflow run. Check the Actions tab
 $runUrl = gh run view $runId --json url --jq '.url'
 Write-Host "Run: $runUrl" -ForegroundColor Cyan
 
-gh run watch $runId --exit-status
-Assert-LastExit "iOS build (see $runUrl)"
+# Poll instead of `gh run watch --exit-status`, which once exited 1 while the run was still going.
+$conclusion = ''
+while ($true) {
+  $json = gh run view $runId --json 'status,conclusion'
+  if ($LASTEXITCODE -eq 0) {
+    $run = ($json -join "`n") | ConvertFrom-Json
+    if ($run.status -eq 'completed') { $conclusion = $run.conclusion; break }
+    Write-Host "$(Get-Date -Format HH:mm) $($run.status)"
+  }
+  Start-Sleep -Seconds 45
+}
+if ($conclusion -ne 'success') { throw "iOS build ended with '$conclusion' (see $runUrl)." }
 
 # 4. Download the IPA into .\dist
 $dist = Join-Path $repoRoot 'dist'
