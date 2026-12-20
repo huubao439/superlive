@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { Linking, Share, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/ui';
@@ -31,9 +32,12 @@ const PHASE = {
 export function BroadcastBanner({
   streamActive,
   compact,
+  pill,
 }: {
   streamActive: boolean;
   compact?: boolean;
+  /** Just a small status label (platform logo + phase), for the live screen's top row. */
+  pill?: boolean;
 }) {
   const yt = useYouTubeStore((s) => s.current);
   const fb = useFacebookStore((s) => s.current);
@@ -89,6 +93,24 @@ export function BroadcastBanner({
   };
 
   const failed = !streamActive && current.phase !== 'ending';
+  if (pill) {
+    if (failed) return null;
+    return (
+      <View
+        style={[styles.pill, current.phase === 'live' && styles.pillLive]}
+        testID="broadcast-banner"
+      >
+        <Ionicons
+          name={current.platform === 'YouTube' ? 'logo-youtube' : 'logo-facebook'}
+          size={13}
+          color="#fff"
+        />
+        <Text style={styles.pillText} numberOfLines={1} testID="broadcast-phase">
+          {PHASE[current.phase]}
+        </Text>
+      </View>
+    );
+  }
   const label = failed
     ? `${current.platform}: stream stopped, broadcast still open`
     : `${current.platform}: ${PHASE[current.phase]}`;
@@ -172,4 +194,16 @@ const styles = StyleSheet.create({
   url: { color: '#fff', textDecorationLine: 'underline', fontSize: 13 },
   message: { color: '#fff', fontSize: 13 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 26,
+    paddingHorizontal: 9,
+    borderRadius: 13,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    maxWidth: 140,
+  },
+  pillLive: { backgroundColor: 'rgba(47,191,113,0.6)' },
+  pillText: { color: '#fff', fontSize: 12, fontWeight: '800' },
 });

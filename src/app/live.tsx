@@ -42,7 +42,7 @@ import { colors, spacing } from '../theme';
 const STATUS_LABEL = {
   idle: 'PREVIEW',
   connecting: 'CONNECTING…',
-  live: '● LIVE',
+  live: '●',
   reconnecting: 'RECONNECTING…',
   failed: 'FAILED',
   stopped: 'STOPPED',
@@ -147,11 +147,11 @@ export default function LiveScreen() {
 
   const statusTint =
     status.status === 'live'
-      ? 'rgba(255,31,31,0.85)'
+      ? 'rgba(255,31,31,0.45)'
       : status.status === 'reconnecting'
-        ? 'rgba(178,106,0,0.85)'
+        ? 'rgba(178,106,0,0.5)'
         : status.status === 'failed'
-          ? 'rgba(139,30,43,0.9)'
+          ? 'rgba(139,30,43,0.55)'
           : undefined;
   const battery = device?.batteryLevel != null ? `${Math.round(device.batteryLevel * 100)}%` : null;
   const kbpsText =
@@ -160,11 +160,13 @@ export default function LiveScreen() {
       : `${active && stats ? stats.bitrateKbps : 0} Kbps`;
 
   const side = { left: insets.left + spacing.md, right: insets.right + spacing.md };
-  const topY = insets.top + spacing.sm;
+  // The top bar sits close to the screen edges.
+  const topY = insets.top + 6;
+  const topSide = { left: insets.left + spacing.sm, right: insets.right + spacing.sm };
   const bottomY = insets.bottom + spacing.sm;
   // Bottom bar height (GO LIVE + its ring) and the top rows, for laying out the rest.
   const barH = compact ? 72 : 88;
-  const topH = narrow ? 96 : 56;
+  const topH = narrow ? 84 : 48;
 
   const chips = (
     <View style={[styles.chips, narrow && styles.chipsNarrow]} pointerEvents="box-none">
@@ -177,7 +179,7 @@ export default function LiveScreen() {
       ) : null}
       <Chip text={`${QUALITY_PRESETS[quality].badge} ${config.fps} FPS`} testID="live-quality" />
       <Chip text={kbpsText} testID="live-stats" />
-      {active ? <Chip text={formatBytes(sentBytes)} testID="live-data" /> : null}
+      {active ? <Chip icon="arrow-up" text={formatBytes(sentBytes)} testID="live-data" /> : null}
     </View>
   );
   const timer = (
@@ -242,20 +244,30 @@ export default function LiveScreen() {
 
       {/* Top */}
       {narrow ? (
-        <View style={[styles.topNarrow, { top: topY, ...side }]} pointerEvents="box-none">
+        <View style={[styles.topNarrow, { top: topY, ...topSide }]} pointerEvents="box-none">
           <View style={styles.topRow} pointerEvents="box-none">
-            {timer}
+            <View style={styles.timerGroup} pointerEvents="box-none">
+              {timer}
+              {active ? <BroadcastBanner streamActive pill /> : null}
+            </View>
             {topButtons}
           </View>
           {chips}
         </View>
       ) : (
         <>
-          <View style={[styles.topLeft, { top: topY, left: side.left }]} pointerEvents="box-none">
+          <View
+            style={[styles.topLeft, { top: topY, left: topSide.left }]}
+            pointerEvents="box-none"
+          >
             {chips}
           </View>
           <View style={[styles.topCenter, { top: topY }]} pointerEvents="box-none">
+            <View style={styles.topCenterSide} />
             {timer}
+            <View style={[styles.topCenterSide, styles.topCenterRight]} pointerEvents="box-none">
+              {active ? <BroadcastBanner streamActive pill /> : null}
+            </View>
           </View>
           <View
             style={[styles.topRight, { top: topY, right: side.right }]}
@@ -278,7 +290,7 @@ export default function LiveScreen() {
         ]}
         pointerEvents="box-none"
       >
-        <BroadcastBanner streamActive={active} compact={active} />
+        {active ? null : <BroadcastBanner streamActive={false} />}
         {preview.state !== 'ok' ? (
           <Note
             level={preview.state === 'failed' ? 'danger' : 'warn'}
@@ -445,7 +457,7 @@ export default function LiveScreen() {
 function Chip({ text, icon, testID }: { text: string; icon?: IconName; testID?: string }) {
   return (
     <Glass style={styles.chip} testID={testID}>
-      {icon ? <Ionicons name={icon} size={14} color="#FFD60A" /> : null}
+      {icon ? <Ionicons name={icon} size={12} color="#FFD60A" /> : null}
       <Text style={styles.chipText} numberOfLines={1}>
         {text}
       </Text>
@@ -827,37 +839,48 @@ function formatBytes(bytes: number): string {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   topLeft: { position: 'absolute' },
-  topCenter: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  topCenter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  topCenterSide: { flex: 1, flexDirection: 'row' },
+  topCenterRight: { justifyContent: 'flex-start' },
+  timerGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   topRight: { position: 'absolute' },
   topNarrow: { position: 'absolute', gap: spacing.sm },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   topButtons: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, maxWidth: 340 },
-  chipsNarrow: { maxWidth: undefined },
+  // One row, never wrapping (the four badges stay together).
+  chips: { flexDirection: 'row', gap: 4 },
+  chipsNarrow: {},
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 3,
+    borderRadius: 13,
+    paddingHorizontal: 8,
+    height: 26,
+  },
+  chipText: { color: '#fff', fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  timer: {
     borderRadius: 16,
     paddingHorizontal: 12,
     height: 32,
-  },
-  chipText: { color: '#fff', fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  timer: {
-    borderRadius: 22,
-    paddingHorizontal: 18,
-    height: 44,
     justifyContent: 'center',
     flexShrink: 1,
   },
   timerText: {
     color: '#fff',
-    fontSize: 24,
+    fontSize: 17,
     fontWeight: '900',
     letterSpacing: 0.5,
     fontVariant: ['tabular-nums'],
   },
-  timerTextCompact: { fontSize: 19 },
+  timerTextCompact: { fontSize: 15 },
   messages: { position: 'absolute', alignItems: 'center', gap: spacing.xs },
   note: { borderRadius: 8, paddingHorizontal: spacing.sm, paddingVertical: 6, maxWidth: 460 },
   noteWarn: { backgroundColor: 'rgba(90,67,16,0.95)' },
