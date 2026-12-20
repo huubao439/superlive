@@ -28,6 +28,11 @@ function Assert-LastExit([string]$What) {
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
 
+# A shell started before gh was installed may not have it on PATH yet: try its install folder.
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+  $ghDir = Join-Path $env:ProgramFiles 'GitHub CLI'
+  if (Test-Path (Join-Path $ghDir 'gh.exe')) { $env:Path = "$ghDir;$env:Path" }
+}
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
   throw 'GitHub CLI (gh) not found. Install it with: winget install --id GitHub.cli   then run: gh auth login'
 }
