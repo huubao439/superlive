@@ -67,6 +67,8 @@ export type BoardState = {
   /** Text in the clock box, e.g. "25:04". */
   clock: string;
   effects: boolean;
+  /** Custom middle logo (file:// URI on iOS, data/blob URI on web); empty = the OTSV logo. */
+  logoUri?: string;
 };
 
 export type StreamStatus = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'failed' | 'stopped';
@@ -100,16 +102,31 @@ export type DeviceStatusEvent = {
   charging: boolean;
 };
 
+/**
+ * The preview watchdog: `restarting` while the engine restarts a camera that stopped sending frames,
+ * `failed` when that did not help (the app then offers "Restart camera"), `ok` once frames flow.
+ */
+export type PreviewStatusEvent = {
+  state: 'ok' | 'restarting' | 'failed';
+  message?: string;
+};
+
 export type SuperliveEngineEvents = {
   onStreamStatus: (event: StreamStatusEvent) => void;
   onStreamStats: (event: StreamStatsEvent) => void;
   onDeviceStatus: (event: DeviceStatusEvent) => void;
+  onPreviewStatus: (event: PreviewStatusEvent) => void;
 };
 
 export interface SuperliveEngineApi {
   /** Starts the camera (or test pattern) and shows the composited output in `<EnginePreview />`. */
   startPreview(config: VideoConfig): Promise<void>;
   stopPreview(): Promise<void>;
+  /**
+   * Restarts the camera cleanly, as reopening the app does. While streaming only the camera is
+   * re-attached, so the stream stays up. The engine also does this itself when frames stop.
+   */
+  restartPreview(): Promise<void>;
   startStream(rtmpUrl: string, streamKey: string): Promise<void>;
   stopStream(): Promise<void>;
   switchCamera(): Promise<void>;

@@ -210,15 +210,15 @@ function ScoreboardSlot({
 }
 
 /**
- * OTSV board: its live state goes to the engine (which draws it every frame, GOAL animation
+ * Pro (OTSV) board: its live state goes to the engine (which draws it every frame, GOAL animation
  * included); a PNG of it at rest is kept for the editor and thumbnails.
  */
 function BoardSlot({ id, settings, live }: { id: string; settings: OtsvSettings; live: Live }) {
-  const { homeName, homeColor, awayColor, awayTextColor, effects } = settings;
+  const { homeName, homeColor, awayColor, awayTextColor, effects, logoUri } = settings;
   const board = useMemo(
     () =>
       boardState(
-        { homeName, homeColor, awayColor, awayTextColor, effects },
+        { homeName, homeColor, awayColor, awayTextColor, effects, logoUri },
         live.setup,
         live.homeScore,
         live.awayScore,
@@ -230,6 +230,7 @@ function BoardSlot({ id, settings, live }: { id: string; settings: OtsvSettings;
       awayColor,
       awayTextColor,
       effects,
+      logoUri,
       live.setup,
       live.homeScore,
       live.awayScore,

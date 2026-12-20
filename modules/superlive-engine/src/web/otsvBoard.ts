@@ -68,7 +68,8 @@ function timeline(t: number, side: Side, width: number) {
 
 // MARK: assets
 
-type Images = { logo: HTMLImageElement; goalHome: HTMLImageElement; goalAway: HTMLImageElement };
+type Sheet = HTMLImageElement | HTMLCanvasElement;
+type Images = { logo: HTMLImageElement; goalHome: Sheet; goalAway: Sheet };
 let images: Images | null = null;
 let fontRequested = false;
 /** Bumped when an image or the font finishes loading, so boards re-measure and redraw. */
@@ -90,17 +91,86 @@ function loadImage(mod: unknown): HTMLImageElement {
   img.addEventListener('load', () => {
     assetsVersion++;
   });
-  img.src = assetUrl(mod);
+  img.src = typeof mod === 'string' ? mod : assetUrl(mod);
   return img;
+}
+
+/**
+ * The GOAL artwork is pink (home) / red (away). It is kept as brightness only, lifted so the panel
+ * sits near mid grey; the painter blends it over the scoring team's colour (hard light), so the
+ * panel takes the team colour while the white GOAL text and the ball stay white. Same as Swift.
+ */
+function greyForTint(img: HTMLImageElement, done: (grey: HTMLCanvasElement) => void) {
+  img.addEventListener('load', () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const px = data.data;
+    const n = px.length / 4;
+    const lum = new Uint8ClampedArray(n);
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      const v =
+        0.299 * (px[i * 4] ?? 0) + 0.587 * (px[i * 4 + 1] ?? 0) + 0.114 * (px[i * 4 + 2] ?? 0);
+      lum[i] = v;
+      if (i % 7 === 0) total += v;
+    }
+    const mean = total / Math.ceil(n / 7) / 255;
+    const gain = clamp(0.5 / Math.max(mean, 0.01), 1, 2.2);
+    for (let i = 0; i < n; i++) {
+      const v = Math.min(255, Math.floor((lum[i] ?? 0) * gain));
+      px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v;
+    }
+    ctx.putImageData(data, 0, 0);
+    done(canvas);
+    assetsVersion++;
+  });
+}
+
+const sheetReady = (sheet: Sheet) => sheet instanceof HTMLCanvasElement;
+const sheetSize = (sheet: Sheet) =>
+  sheet instanceof HTMLCanvasElement
+    ? { w: sheet.width, h: sheet.height }
+    : { w: sheet.naturalWidth, h: sheet.naturalHeight };
+
+/** Custom middle logos by URI. */
+const logos = new Map<string, HTMLImageElement>();
+function customLogo(uri: string | undefined): HTMLImageElement | null {
+  if (!uri) return null;
+  let img = logos.get(uri);
+  if (!img) {
+    if (logos.size > 8) logos.clear();
+    img = loadImage(uri);
+    logos.set(uri, img);
+  }
+  return img.naturalWidth ? img : null;
+}
+
+/** Each channel of "#rrggbb" times `factor`, or moved `toWhite` of the way to white. */
+function shade(hex: string, factor: number, toWhite = 0): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  const v = m?.[1] ? parseInt(m[1], 16) : 0xbb0e68;
+  const ch = (shift: number) => {
+    const c = ((v >> shift) & 0xff) * factor;
+    return Math.round(c + (255 - c) * toWhite);
+  };
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
 }
 
 function assets(): Images {
   if (!images) {
-    images = {
+    const set: Images = {
       logo: loadImage(require('../../ios/OTSV/otsv-logo.png')),
       goalHome: loadImage(require('../../ios/OTSV/otsv-goal-home.jpg')),
       goalAway: loadImage(require('../../ios/OTSV/otsv-goal-away.jpg')),
     };
+    greyForTint(set.goalHome as HTMLImageElement, (grey) => (set.goalHome = grey));
+    greyForTint(set.goalAway as HTMLImageElement, (grey) => (set.goalAway = grey));
+    images = set;
   }
   if (!fontRequested && typeof FontFace !== 'undefined' && typeof document !== 'undefined') {
     fontRequested = true;
@@ -157,7 +227,7 @@ export class OtsvBoard {
 
   private startGoal(side: Side, oldScore: number, now: number) {
     const sheet = assets()[side === 'home' ? 'goalHome' : 'goalAway'];
-    if (this.goal || !sheet.naturalWidth) return;
+    if (this.goal || !sheetReady(sheet)) return;
     this.goal = { side, startedAt: now, oldScore };
   }
 
@@ -288,7 +358,7 @@ class Painter {
 
   private clock(L: Layout) {
     const c = this.c;
-    c.fillStyle = '#5e0030';
+    c.fillStyle = shade(this.s.homeColor, 0.5); // darker team 1 colour (default: OTSV maroon)
     this.roundedPath(L.center - 242, 179, 484, 118, 0, 20);
     c.fill();
     // Every digit gets a cell of the same width so the clock never jitters sideways.
@@ -305,7 +375,8 @@ class Painter {
   }
 
   private logo(x: number) {
-    if (this.img.logo.naturalWidth) this.c.drawImage(this.img.logo, x - 86, 25, 172, 172);
+    const img = customLogo(this.s.logoUri) ?? this.img.logo;
+    if (img.naturalWidth) this.c.drawImage(img, x - 86, 25, 172, 172);
   }
 
   private scaledAt(x: number, y: number, sx: number, sy: number, draw: () => void) {
@@ -318,7 +389,7 @@ class Painter {
     c.restore();
   }
 
-  private sweep(x: number, L: Layout, rgb: string) {
+  private sweep(x: number, L: Layout, color: string) {
     const c = this.c;
     const g = c.createLinearGradient(x - 500, 0, x + 500, 0);
     for (const [at, a] of [
@@ -329,7 +400,7 @@ class Painter {
       [0.85, 0.6],
       [1, 0],
     ] as const) {
-      g.addColorStop(at, `rgba(${rgb},${a})`);
+      g.addColorStop(at, color.replace('rgb(', 'rgba(').replace(')', `,${a})`));
     }
     g.addColorStop(0.5, '#fff');
     c.fillStyle = g;
@@ -354,6 +425,7 @@ class Painter {
       return;
     }
     const T = timeline(goal.t, goal.side, L.width);
+    const team = T.isHome ? this.s.homeColor : this.s.awayColor;
     const logoX = L.center + L.slide * T.logoShift;
     const left = T.isHome ? logoX : Math.max(T.sweepX, 0);
     const right = T.isHome ? Math.min(T.sweepX, L.width) : logoX;
@@ -369,26 +441,31 @@ class Painter {
     if (right - left > 2) {
       // Sprite sheet: 150 frames, 10 columns x 15 rows, 30 frames per second.
       const sheet = T.isHome ? this.img.goalHome : this.img.goalAway;
-      const w = sheet.naturalWidth / 10;
-      const h = sheet.naturalHeight / 15;
+      const size = sheetSize(sheet);
+      const w = size.w / 10;
+      const h = size.h / 15;
+      const drawX = T.isHome ? logoX : logoX - 900;
       c.save();
       c.beginPath();
       c.rect(left, 44, right - left, 135);
       c.clip();
+      c.fillStyle = team;
+      c.fillRect(drawX, 44, 900, 135);
+      c.globalCompositeOperation = 'hard-light';
       c.drawImage(
         sheet,
         (T.frame % 10) * w,
         Math.floor(T.frame / 10) * h,
         w,
         h,
-        T.isHome ? logoX : logoX - 900,
+        drawX,
         44,
         900,
         135,
       );
       c.restore();
     }
-    this.sweep(T.sweepX, L, T.isHome ? '255,46,147' : '255,46,46');
+    this.sweep(T.sweepX, L, shade(team, 1, 0.3));
     c.restore();
     this.clock(L);
     this.scaledAt(logoX, 111, T.logoScale * T.logoTurn, T.logoScale, () => this.logo(logoX));
@@ -423,7 +500,8 @@ export function keepBoards(ids: Set<string>): void {
 /** A board at rest, as a PNG data URI `width` pixels wide (editor previews, thumbnails). */
 export async function renderBoardDataUri(state: BoardState, width: number): Promise<string> {
   const a = assets();
-  await Promise.all([whenLoaded(a.logo), document.fonts?.ready]);
+  const custom = state.logoUri ? (customLogo(state.logoUri), logos.get(state.logoUri)) : undefined;
+  await Promise.all([whenLoaded(a.logo), custom && whenLoaded(custom), document.fonts?.ready]);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width));
   canvas.height = Math.max(1, Math.round((width * BOARD_HEIGHT) / BOARD_WIDTH));

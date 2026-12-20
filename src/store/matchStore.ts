@@ -11,6 +11,7 @@ import {
   type ClockState,
   type Period,
 } from '../match/clock';
+import type { LastLive, MatchSnapshot } from '../match/newMatch';
 import { DEFAULT_SETUP } from '../overlay/defaults';
 import type { MatchSetup, Team } from '../overlay/types';
 
@@ -35,6 +36,11 @@ type MatchState = {
   nextPeriod: () => void;
   setAddedMin: (min: number) => void;
   newMatch: () => void;
+  /** Puts a score / period / clock back (Undo after the automatic new match). */
+  restore: (snapshot: MatchSnapshot) => void;
+  /** Where the last live went and when it was last seen live (decides "new match"). */
+  lastLive: LastLive;
+  markLive: (key: string, at: number) => void;
 };
 
 const initial = {
@@ -75,6 +81,9 @@ export const useMatchStore = create<MatchState>()(
       nextPeriod: () => get().setPeriod(nextPeriod(get().period)),
       setAddedMin: (min) => set({ addedMin: Math.max(0, Math.min(30, min)) }),
       newMatch: () => set({ ...initial }),
+      restore: (snapshot) => set({ ...snapshot }),
+      lastLive: { key: null, at: null },
+      markLive: (key, at) => set({ lastLive: { key, at } }),
     }),
     {
       name: 'superlive.match',
@@ -89,6 +98,7 @@ export const useMatchStore = create<MatchState>()(
         period: s.period,
         clock: s.clock,
         addedMin: s.addedMin,
+        lastLive: s.lastLive,
       }),
     },
   ),

@@ -48,6 +48,7 @@ export function boardState(
     awayTextColor: settings.awayTextColor,
     clock,
     effects: settings.effects,
+    logoUri: settings.logoUri ?? '',
   };
 }
 

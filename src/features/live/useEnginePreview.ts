@@ -1,11 +1,15 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useMemo } from 'react';
 
-import { engine, type VideoConfig } from '../../engine';
+import type { VideoConfig } from '../../engine';
 import { useLiveSettingsStore } from '../../store/liveSettingsStore';
 import { videoConfigFor } from '../../stream/quality';
+import { startPreviewWatched } from './previewHealth';
 
-/** Starts (or reconfigures) the engine preview whenever the screen is focused or settings change. */
+/**
+ * Starts (or reconfigures) the engine preview whenever the screen is focused or settings change.
+ * A camera that hangs or fails to start shows up as a failed preview state (see previewHealth.ts).
+ */
 export function useEnginePreview(): VideoConfig {
   const quality = useLiveSettingsStore((s) => s.quality);
   const fps = useLiveSettingsStore((s) => s.fps);
@@ -18,9 +22,7 @@ export function useEnginePreview(): VideoConfig {
 
   useFocusEffect(
     useCallback(() => {
-      engine
-        .startPreview(config)
-        .catch((e: unknown) => console.warn('[engine] startPreview failed', e));
+      void startPreviewWatched(config);
     }, [config]),
   );
   return config;

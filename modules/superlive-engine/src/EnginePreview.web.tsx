@@ -86,7 +86,9 @@ export default function EnginePreview({ style, showLog }: EnginePreviewProps) {
       const W = canvas.width;
       const H = canvas.height;
 
-      if (!st.previewing) {
+      if (st.previewFrozen) {
+        // Test hook: keep the last frame, as a stuck camera does.
+      } else if (!st.previewing) {
         ctx.fillStyle = '#000';
         ctx.fillRect(0, 0, W, H);
         ctx.fillStyle = '#93A1BC';

@@ -33,6 +33,8 @@ export type MockEngineState = {
   charging: boolean;
   /** Page hidden while live: the preview shows the "Be right back" card. */
   brb: boolean;
+  /** Test hook: the preview stops updating, as a stuck camera would. */
+  previewFrozen: boolean;
   /** Last engine calls, newest last. Shown by `<EnginePreview showLog />`. */
   log: string[];
 };
@@ -57,6 +59,7 @@ let state: MockEngineState = {
   batteryLevel: null,
   charging: false,
   brb: false,
+  previewFrozen: false,
   log: [],
 };
 

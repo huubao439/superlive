@@ -267,8 +267,8 @@ const SCOREBOARD_DESIGNS: { style: ScoreboardStyle; title: string; hint: string 
   { style: 'centered', title: 'Wide scoreboard', hint: 'Full team names, centred' },
   {
     style: 'otsv',
-    title: 'OTSV scoreboard',
-    hint: 'OTSV logo, 5 s GOAL animation in the stream on every goal',
+    title: 'Pro scoreboard',
+    hint: 'Your logo in the middle, 5 s GOAL animation in team colours on every goal',
   },
 ];
 

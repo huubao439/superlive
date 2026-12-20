@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Alert,
   Pressable,
@@ -19,12 +19,19 @@ import { Button, Segmented } from '../components/ui';
 import { engine, EnginePreview } from '../engine';
 import { BroadcastBanner } from '../features/live/BroadcastBanner';
 import { DraggablePanel, type PanelBounds } from '../features/live/DraggablePanel';
+import { restartCamera } from '../features/live/previewHealth';
 import { useEnginePreview } from '../features/live/useEnginePreview';
 import { useOrientationLock } from '../features/live/useOrientationLock';
 import { useNow } from '../hooks/useNow';
 import { confirm } from '../lib/confirm';
 import { hasOpenBroadcast, startLive, stopLive } from '../live/controller';
 import { elapsedMs, formatClock, PERIODS } from '../match/clock';
+import {
+  liveTargetKey,
+  shouldStartNewMatch,
+  snapshotOf,
+  type MatchSnapshot,
+} from '../match/newMatch';
 import { DEFAULT_SCOREBOARD_COLORS } from '../overlay/defaults';
 import { scoreOnAir } from '../overlay/layers';
 import { otsvSettings } from '../overlay/otsv';
@@ -86,7 +93,30 @@ export default function LiveScreen() {
   const [zoom, setZoom] = useState(1);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The score / clock before GO LIVE started a new match, while Undo is offered. */
+  const [undo, setUndo] = useState<MatchSnapshot | null>(null);
+  const preview = useEngineStore((s) => s.preview);
   const active = isStreamActive(status.status);
+  const targetKey = target ? liveTargetKey(target) : null;
+
+  // Undo is offered for 15 s.
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setUndo(null), 15_000);
+    return () => clearTimeout(timer);
+  }, [undo]);
+
+  // While live, remember that this target is in use (a restart within 20 min keeps the score).
+  useEffect(() => {
+    if (!active || !targetKey) return;
+    const mark = () => useMatchStore.getState().markLive(targetKey, Date.now());
+    mark();
+    const timer = setInterval(mark, 30_000);
+    return () => {
+      clearInterval(timer);
+      mark();
+    };
+  }, [active, targetKey]);
   const lowered = active ? bitrateWarning(stats, config.bitrateKbps) : null;
   const warnings: Warning[] = [...deviceWarnings(device), ...(lowered ? [lowered] : [])];
   const shown = overlays.filter((o) => o.visible).length;
@@ -96,13 +126,26 @@ export default function LiveScreen() {
     if (!target) return;
     setError(null);
     setStarting(true);
+    // A new live starts a new match: score 0-0 and the clock reset (Undo puts them back).
+    const key = liveTargetKey(target);
+    const match = useMatchStore.getState();
+    const before = snapshotOf(match);
+    const reset = shouldStartNewMatch(before, match.lastLive, key, Date.now());
+    if (reset) match.newMatch();
     try {
       await startLive(target);
+      useMatchStore.getState().markLive(key, Date.now());
+      setUndo(reset ? before : null);
     } catch (e) {
+      if (reset) useMatchStore.getState().restore(before);
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setStarting(false);
     }
+  };
+  const undoNewMatch = () => {
+    if (undo) useMatchStore.getState().restore(undo);
+    setUndo(null);
   };
 
   const stop = async () => {
@@ -327,6 +370,30 @@ export default function LiveScreen() {
         pointerEvents="box-none"
       >
         <BroadcastBanner streamActive={active} compact={active} />
+        {preview.state !== 'ok' ? (
+          <Note
+            level={preview.state === 'failed' ? 'danger' : 'warn'}
+            text={preview.message ?? 'Restarting the camera…'}
+            testID="live-camera-note"
+            action={
+              preview.state === 'failed'
+                ? {
+                    label: 'Restart camera',
+                    onPress: () => void restartCamera(config),
+                    testID: 'live-restart-camera',
+                  }
+                : undefined
+            }
+          />
+        ) : null}
+        {undo ? (
+          <Note
+            level="info"
+            text={`New match: score 0 - 0 and clock reset (was ${undo.homeScore} - ${undo.awayScore}).`}
+            testID="live-new-match"
+            action={{ label: 'Undo', onPress: undoNewMatch, testID: 'live-new-match-undo' }}
+          />
+        ) : null}
         {status.status === 'reconnecting' ? (
           <Note
             level="warn"
@@ -817,13 +884,33 @@ function SidePanel({
   );
 }
 
-function Note({ level, text, testID }: { level: Warning['level']; text: string; testID?: string }) {
+function Note({
+  level,
+  text,
+  testID,
+  action,
+}: {
+  level: Warning['level'] | 'info';
+  text: string;
+  testID?: string;
+  action?: { label: string; onPress: () => void; testID?: string };
+}) {
+  const tone =
+    level === 'danger' ? styles.noteDanger : level === 'info' ? styles.noteInfo : styles.noteWarn;
   return (
-    <View
-      style={[styles.note, level === 'danger' ? styles.noteDanger : styles.noteWarn]}
-      testID={testID}
-    >
-      <Text style={styles.noteText}>{text}</Text>
+    <View style={[styles.note, tone, action ? styles.noteRow : null]} testID={testID}>
+      <Text style={[styles.noteText, action ? { flexShrink: 1 } : null]}>{text}</Text>
+      {action ? (
+        <Pressable
+          onPress={action.onPress}
+          accessibilityRole="button"
+          style={styles.noteAction}
+          testID={action.testID}
+          hitSlop={8}
+        >
+          <Text style={styles.noteActionText}>{action.label}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -880,6 +967,15 @@ const styles = StyleSheet.create({
   note: { borderRadius: 8, paddingHorizontal: spacing.sm, paddingVertical: 6, maxWidth: 460 },
   noteWarn: { backgroundColor: 'rgba(90,67,16,0.95)' },
   noteDanger: { backgroundColor: 'rgba(107,26,26,0.95)' },
+  noteInfo: { backgroundColor: 'rgba(28,28,30,0.92)' },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  noteAction: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  noteActionText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   noteText: { color: '#fff', fontSize: 13, fontWeight: '600' },
   side: {
     position: 'absolute',

@@ -24,11 +24,12 @@ export type MatchSetup = {
 
 /**
  * classic: two team boxes around a score box with the brand logo, clock tab below (default).
- * otsv: the OTSV board, drawn by the streaming engine itself with a 5 s GOAL animation.
+ * otsv: the "Pro" board (from the OTSV package), drawn by the streaming engine itself with a 5 s
+ *   GOAL animation. The id stays 'otsv' so saved libraries keep working.
  */
 export type ScoreboardStyle = 'classic' | 'compact' | 'centered' | 'otsv';
 
-/** Settings of the OTSV board (its own "Scoreboard Setting"); see overlay/otsv.ts. */
+/** Settings of the Pro board (its own "Scoreboard Setting"); see overlay/otsv.ts. */
 export type OtsvSettings = {
   /** Text in the left (team 1) box; team 2 comes from the match. */
   homeName: string;
@@ -37,6 +38,8 @@ export type OtsvSettings = {
   awayTextColor: string;
   /** Play the GOAL animation when a score goes up. */
   effects: boolean;
+  /** Picture in the middle of the board; null/missing = the OTSV logo. */
+  logoUri?: string | null;
 };
 
 /** Colours of the classic scoreboard ("Scoreboard Setting" screen). */

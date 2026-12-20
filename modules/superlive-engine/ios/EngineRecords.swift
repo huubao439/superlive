@@ -46,6 +46,7 @@ struct BoardRecord: Record {
   @Field var awayTextColor: String = "#ffffff"
   @Field var clock: String = "00:00"
   @Field var effects: Bool = true
+  @Field var logoUri: String = ""
 
   var data: BoardStateData {
     BoardStateData(
@@ -57,6 +58,7 @@ struct BoardRecord: Record {
       awayColor: BoardColor(hex: awayColor, fallback: 0xEF0107),
       awayTextColor: BoardColor(hex: awayTextColor, fallback: 0xFFFFFF),
       clock: clock,
-      effects: effects)
+      effects: effects,
+      logoUri: logoUri)
   }
 }

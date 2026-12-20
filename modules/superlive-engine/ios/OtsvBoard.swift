@@ -31,8 +31,24 @@ struct BoardColor: Sendable, Equatable {
     self.init(hex: "", fallback: hex)
   }
 
+  private init(r: CGFloat, g: CGFloat, b: CGFloat) {
+    self.r = r
+    self.g = g
+    self.b = b
+  }
+
   var cg: CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: 1) }
   func cg(alpha: CGFloat) -> CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: alpha) }
+
+  /// Each channel times `factor` (0.5 = half as bright).
+  func scaled(_ factor: CGFloat) -> BoardColor {
+    BoardColor(r: r * factor, g: g * factor, b: b * factor)
+  }
+
+  /// Moved `amount` of the way towards white.
+  func lightened(_ amount: CGFloat) -> BoardColor {
+    BoardColor(r: r + (1 - r) * amount, g: g + (1 - g) * amount, b: b + (1 - b) * amount)
+  }
 }
 
 /// What the app sends for a board (mirrors `BoardState` in SuperliveEngine.types.ts).
@@ -46,6 +62,8 @@ struct BoardStateData: Sendable, Equatable {
   var awayTextColor: BoardColor
   var clock: String
   var effects: Bool
+  /// file:// URI of a custom middle logo; empty = the bundled OTSV logo.
+  var logoUri: String
 
   func score(_ side: GoalTimeline.Side) -> Int { side == .home ? home : away }
 }
@@ -113,11 +131,35 @@ enum OtsvAssets {
   }()
 
   static let logo: CGImage? = image("otsv-logo", "png")
-  static let homeSheet: CGImage? = image("otsv-goal-home", "jpg")
-  static let awaySheet: CGImage? = image("otsv-goal-away", "jpg")
+  // The GOAL artwork is pink (home) / red (away). It is kept as brightness only, lifted so the
+  // panel sits near mid grey; the painter blends it over the scoring team's colour (hard light),
+  // so the panel takes the team colour while the white GOAL text and the ball stay white.
+  static let homeSheet: CGImage? = image("otsv-goal-home", "jpg").flatMap { OtsvAssets.greyForTint($0) }
+  static let awaySheet: CGImage? = image("otsv-goal-away", "jpg").flatMap { OtsvAssets.greyForTint($0) }
 
   static func sheet(_ side: GoalTimeline.Side) -> CGImage? {
     side == .home ? homeSheet : awaySheet
+  }
+
+  private static func greyForTint(_ source: CGImage) -> CGImage? {
+    let w = source.width
+    let h = source.height
+    guard
+      let context = CGContext(
+        data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
+      let data = context.data
+    else { return nil }
+    context.draw(source, in: CGRect(x: 0, y: 0, width: w, height: h))
+    let pixels = data.bindMemory(to: UInt8.self, capacity: w * h)
+    var total = 0
+    for i in stride(from: 0, to: w * h, by: 7) { total += Int(pixels[i]) }
+    let mean = Double(total) / Double((w * h + 6) / 7) / 255
+    let gain = min(max(0.5 / max(mean, 0.01), 1), 2.2)
+    var table = [UInt8](repeating: 0, count: 256)
+    for v in 0..<256 { table[v] = UInt8(min(255, Double(v) * gain)) }
+    for i in 0..<(w * h) { pixels[i] = table[Int(pixels[i])] }
+    return context.makeImage()
   }
 
   /// The licensed board font is not in the repo: scripts/build-ios.ps1 adds otsv-board.otf to the
@@ -154,6 +196,46 @@ enum OtsvAssets {
     }
     let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
     return CGImageSourceCreateImageAtIndex(source, 0, options)
+  }
+}
+
+/// Custom middle logos, decoded once per file (at most 512 px) and kept for later frames.
+enum OtsvLogos {
+  private static let lock = NSLock()
+  private static var cache: [String: CGImage] = [:]
+  private static var failed: Set<String> = []
+
+  static func image(for uri: String) -> CGImage? {
+    guard !uri.isEmpty else { return nil }
+    lock.lock()
+    if let hit = cache[uri] {
+      lock.unlock()
+      return hit
+    }
+    let knownBad = failed.contains(uri)
+    lock.unlock()
+    if knownBad { return nil }
+    let url = uri.hasPrefix("/") ? URL(fileURLWithPath: uri) : URL(string: uri)
+    var decoded: CGImage?
+    if let url, let source = CGImageSourceCreateWithURL(url as CFURL, nil) {
+      let options: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: 512,
+        kCGImageSourceShouldCacheImmediately: true,
+      ]
+      decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+    lock.lock()
+    if let decoded {
+      if cache.count > 8 { cache.removeAll() }
+      cache[uri] = decoded
+    } else {
+      failed.insert(uri)
+      NSLog("[SuperLive] board logo could not be read: %@", uri)
+    }
+    lock.unlock()
+    return decoded
   }
 }
 
@@ -237,7 +319,6 @@ private struct Painter {
   typealias Frame = OtsvBoardRenderer.Frame
 
   private static let white = BoardColor(0xFFFFFF)
-  private static let clockFill = BoardColor(0x5E0030)
 
   init(context: CGContext, frame: Frame) {
     self.context = context
@@ -266,6 +347,7 @@ private struct Painter {
 
   private func drawGoal(_ goal: GoalTimeline) {
     let isHome = goal.side == .home
+    let teamColor = isHome ? state.homeColor : state.awayColor
     let width = layout.width
     let sweepX = CGFloat(goal.sweepX(boardWidth: Double(width)))
     let logoX = layout.center + layout.goalSlide * CGFloat(goal.logoShift)
@@ -290,13 +372,17 @@ private struct Painter {
       let index = goal.frameIndex
       let cell = CGRect(x: index % 10 * cellW, y: index / 10 * cellH, width: cellW, height: cellH)
       if let image = sheet.cropping(to: cell) {
+        let target = CGRect(x: isHome ? logoX : logoX - 900, y: 44, width: 900, height: 135)
         context.saveGState()
         context.clip(to: CGRect(x: left, y: 44, width: right - left, height: 135))
-        drawImage(image, in: CGRect(x: isHome ? logoX : logoX - 900, y: 44, width: 900, height: 135))
+        context.setFillColor(teamColor.cg)
+        context.fill(target)
+        context.setBlendMode(.hardLight)
+        drawImage(image, in: target)
         context.restoreGState()
       }
     }
-    drawSweep(centerX: sweepX, color: BoardColor(isHome ? 0xFF2E93 : 0xFF2E2E))
+    drawSweep(centerX: sweepX, color: teamColor.lightened(0.3))
     context.restoreGState()
     drawClockBox()
 
@@ -407,14 +493,15 @@ private struct Painter {
       tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.minY),
       radius: r)
     path.closeSubpath()
-    context.setFillColor(Self.clockFill.cg)
+    // A darker shade of team 1's colour (the default pink gives the OTSV maroon).
+    context.setFillColor(state.homeColor.scaled(0.5).cg)
     context.addPath(path)
     context.fillPath()
     drawClock(state.clock, center: CGPoint(x: layout.center, y: 249), capHeight: 62)
   }
 
   private func drawLogo(at centerX: CGFloat) {
-    guard let logo = OtsvAssets.logo else { return }
+    guard let logo = OtsvLogos.image(for: state.logoUri) ?? OtsvAssets.logo else { return }
     let size = BoardLayout.logoWidth
     drawImage(logo, in: CGRect(x: centerX - size / 2, y: 25, width: size, height: size))
   }

@@ -8,7 +8,7 @@ public class SuperliveEngineModule: Module {
     // JS loads this with requireNativeModule('SuperliveEngine').
     Name("SuperliveEngine")
 
-    Events("onStreamStatus", "onStreamStats", "onDeviceStatus")
+    Events("onStreamStatus", "onStreamStats", "onDeviceStatus", "onPreviewStatus")
 
     OnCreate {
       let module = self
@@ -34,6 +34,10 @@ public class SuperliveEngineModule: Module {
 
     AsyncFunction("stopPreview") { () async in
       await StreamEngine.shared.stopPreview()
+    }
+
+    AsyncFunction("restartPreview") { () async throws in
+      try await StreamEngine.shared.restartPreview()
     }
 
     AsyncFunction("startStream") { (url: String, key: String) async throws in

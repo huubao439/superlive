@@ -63,6 +63,14 @@ final class StreamEngine {
   private var statusTask: Task<Void, Never>?
   private var reconnectTask: Task<Void, Never>?
 
+  // Preview watchdog: notices when camera frames or finished frames stop and restarts the camera.
+  private let outputFrames = FrameClock(track: UInt8.max)
+  private let cameraFrames = FrameClock(track: 0)
+  private var watchdogTask: Task<Void, Never>?
+  private var stallAttempts = 0
+  private var isRecovering = false
+  private var previewState = "ok"
+
   // App lifecycle.
   private var isInBackground = false
   private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
@@ -72,6 +80,10 @@ final class StreamEngine {
     compositor = OverlayCompositor()
     Task { @ScreenActor [mixer, compositor] in
       compositor.attach(to: mixer.screen)
+    }
+    Task { [mixer, outputFrames, cameraFrames] in
+      await mixer.addOutput(outputFrames)
+      await mixer.addOutput(cameraFrames)
     }
     observeLifecycle()
     observeDevice()
@@ -156,11 +168,15 @@ final class StreamEngine {
       await mixer.startRunning()
       isRunning = true
     }
+    resetWatch()
+    startWatchdog()
   }
 
   func stopPreview() async {
     // The camera keeps running while a stream is active (Home screen calls this on focus).
     guard isRunning, !isStreamActive else { return }
+    watchdogTask?.cancel()
+    watchdogTask = nil
     await mixer.stopRunning()
     try? await mixer.attachVideo(nil, track: 0)
     try? await mixer.attachAudio(nil)
@@ -211,6 +227,107 @@ final class StreamEngine {
     cameraPosition = cameraPosition == .back ? .front : .back
     guard config?.source == "camera" else { return }
     try await attachCamera()
+    resetWatch()
+  }
+
+  /// "Restart camera" on the live screen, and the watchdog's last resort: the same clean start as
+  /// reopening the app. While streaming only the camera is re-attached, so the stream stays up.
+  func restartPreview() async throws {
+    guard let config else { return }
+    stallAttempts = 0
+    sendPreview("restarting", "Restarting the camera…")
+    isRecovering = true
+    defer { isRecovering = false }
+    if isStreamActive {
+      try await reattachCamera()
+    } else {
+      await stopPreview()
+      try await startPreview(config)
+    }
+    resetWatch()
+  }
+
+  // MARK: Preview watchdog
+
+  private func resetWatch() {
+    outputFrames.reset()
+    cameraFrames.reset()
+  }
+
+  private func startWatchdog() {
+    guard watchdogTask == nil else { return }
+    watchdogTask = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        guard let self, !Task.isCancelled else { return }
+        await self.checkFrames()
+      }
+    }
+  }
+
+  /// Camera frames must keep coming (when the camera is the source and allowed), and so must the
+  /// finished frames. After 4 s without them: re-attach the camera, then restart the whole preview;
+  /// after that, ask the user (onPreviewStatus "failed") instead of looping.
+  private func checkFrames() async {
+    guard isRunning, !isInBackground, !isRecovering,
+      UIApplication.shared.applicationState == .active
+    else {
+      resetWatch()
+      return
+    }
+    let usesCamera =
+      config?.source == "camera" && AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+    let stalledFor = max(outputFrames.age, usesCamera ? cameraFrames.age : 0)
+    guard stalledFor > 4 else {
+      if previewState != "ok" {
+        stallAttempts = 0
+        sendPreview("ok", nil)
+      }
+      return
+    }
+    guard stallAttempts < 2 else {
+      if previewState != "failed" {
+        sendPreview("failed", "The camera stopped. Tap Restart camera, or close and reopen the app.")
+      }
+      return
+    }
+    stallAttempts += 1
+    NSLog("[SuperLive] preview stalled for %.1f s (attempt %ld)", stalledFor, stallAttempts)
+    sendPreview("restarting", "The camera froze. Restarting it…")
+    isRecovering = true
+    defer { isRecovering = false }
+    let fullRestart = stallAttempts > 1 && !isStreamActive
+    // Its own task: stopPreview cancels the watchdog task this code runs in.
+    let restart = Task { @MainActor [weak self] in
+      guard let self else { return }
+      do {
+        if fullRestart, let config = self.config {
+          await self.stopPreview()
+          try await self.startPreview(config)
+        } else {
+          try await self.reattachCamera()
+        }
+      } catch {
+        NSLog("[SuperLive] camera restart failed: %@", error.localizedDescription)
+      }
+    }
+    await restart.value
+    resetWatch()
+  }
+
+  private func reattachCamera() async throws {
+    if config?.source == "camera" {
+      try await mixer.attachVideo(nil, track: 0)
+      try await attachCamera()
+    }
+    await mixer.startCapturing()
+  }
+
+  private func sendPreview(_ state: String, _ message: String?) {
+    previewState = state
+    var body: [String: Any] = ["state": state]
+    if let message { body["message"] = message }
+    emit?("onPreviewStatus", body)
   }
 
   func setMicMuted(_ muted: Bool) async {
@@ -445,6 +562,7 @@ final class StreamEngine {
     add(UIApplication.didBecomeActiveNotification) { [weak self] in
       guard let self else { return }
       self.isInBackground = false
+      self.resetWatch()  // the camera needs a moment to come back
       try? AVAudioSession.sharedInstance().setActive(true)
       self.setBeRightBack(false)
       self.endBackgroundTask()

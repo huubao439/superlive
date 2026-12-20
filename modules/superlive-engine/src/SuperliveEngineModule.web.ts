@@ -34,6 +34,8 @@ type BatteryManagerLike = EventTarget & { level: number; charging: boolean };
  *   __superliveMock.setNetwork('down' | 'congested' | 'ok')
  *   __superliveMock.setThermal('nominal' | 'fair' | 'serious' | 'critical')
  *   __superliveMock.setBattery(0.15, false)
+ *   __superliveMock.freezePreview()   (the camera "stops": the watchdog's failed state)
+ *   __superliveMock.hangPreview(true) (the next startPreview never resolves)
  * The browser's own offline/online events also drop and restore the mock connection, and hiding
  * the tab while live shows the "Be right back" card (as backgrounding the app does on iOS).
  */
@@ -58,8 +60,14 @@ class SuperliveEngineModule
     return 'pong';
   }
 
+  private hang = false;
+
   async startPreview(config: VideoConfig): Promise<void> {
     this.installHooks();
+    if (this.hang) {
+      mockState.log('startPreview hangs (test hook)');
+      return new Promise<void>(() => undefined);
+    }
     mockState.log(
       `startPreview ${config.width}x${config.height}@${config.fps} ${config.source} ${config.orientation}`,
     );
@@ -74,6 +82,19 @@ class SuperliveEngineModule
     });
     if (!streaming) this.adaptive = initialAdaptiveState(config.bitrateKbps);
     this.emitDevice();
+  }
+
+  async restartPreview(): Promise<void> {
+    const config = mockState.get().config;
+    mockState.log('restartPreview');
+    this.emit('onPreviewStatus', { state: 'restarting', message: 'Restarting the camera…' });
+    await new Promise((r) => setTimeout(r, 400));
+    if (config) {
+      await this.stopPreview();
+      await this.startPreview(config);
+    }
+    mockState.set({ previewFrozen: false });
+    this.emit('onPreviewStatus', { state: 'ok' });
   }
 
   async stopPreview(): Promise<void> {
@@ -320,6 +341,17 @@ class SuperliveEngineModule
       setNetwork: (n: MockNetwork) => this.setNetwork(n),
       setThermal: (t: ThermalState) => this.setThermal(t),
       setBattery: (level: number | null, charging = false) => this.setBattery(level, charging),
+      freezePreview: () => {
+        mockState.log('preview frozen (test hook)');
+        mockState.set({ previewFrozen: true });
+        this.emit('onPreviewStatus', {
+          state: 'failed',
+          message: 'The camera stopped. Tap Restart camera, or close and reopen the app.',
+        });
+      },
+      hangPreview: (on: boolean) => {
+        this.hang = on;
+      },
       state: () => mockState.get(),
     };
     window.addEventListener('offline', () => this.setNetwork('down'));

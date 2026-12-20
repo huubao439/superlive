@@ -28,6 +28,9 @@ export function useEngineBridge(): void {
       SuperliveEngineModule.addListener('onDeviceStatus', (e) =>
         useEngineStore.getState().setDevice(e),
       ),
+      SuperliveEngineModule.addListener('onPreviewStatus', (e) =>
+        useEngineStore.getState().setPreview(e),
+      ),
     ];
     SuperliveEngineModule.ping().catch((e: unknown) =>
       useEngineStore.getState().setGreetingError(String(e)),

@@ -14,6 +14,7 @@ declare class SuperliveEngineModule
   // Implemented natively in M3 (iOS). Until then `src/engine` replaces missing ones with no-ops.
   startPreview: SuperliveEngineApi['startPreview'];
   stopPreview: SuperliveEngineApi['stopPreview'];
+  restartPreview: SuperliveEngineApi['restartPreview'];
   startStream: SuperliveEngineApi['startStream'];
   stopStream: SuperliveEngineApi['stopStream'];
   switchCamera: SuperliveEngineApi['switchCamera'];

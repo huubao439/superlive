@@ -28,6 +28,8 @@ import { useOverlay, useOverlayStore } from '../../store/overlayStore';
 import { colors, radius, spacing, SWATCHES } from '../../theme';
 
 const ORANGE = '#FF7A1A';
+/** The Pro board's default middle logo (bundled with the engine). */
+const DEFAULT_BOARD_LOGO = require('../../../modules/superlive-engine/ios/OTSV/otsv-logo.png');
 const STYLE_WIDTH: Record<ScoreboardStyle, number> = {
   classic: CLASSIC_W,
   compact: 640,
@@ -94,6 +96,10 @@ export default function ScoreboardSettingScreen() {
   const pickedValue = (p: Picking) =>
     p.kind === 'classic' ? draft.colors[p.key] : draft.otsv[p.key];
   const isBoard = draft.style === 'otsv';
+  const pickBoardLogo = async () => {
+    const picked = await safePickImage({ maxSize: 512, format: 'png' });
+    if (picked) setOtsv({ logoUri: picked.uri });
+  };
   const pickBrand = async () => {
     const img = await safePickImage({ maxSize: 512, format: 'png' });
     if (img) setDraft({ ...draft, brandLogoUri: img.uri });
@@ -174,7 +180,7 @@ export default function ScoreboardSettingScreen() {
             { value: 'classic', label: 'Classic' },
             { value: 'compact', label: 'Bar' },
             { value: 'centered', label: 'Wide' },
-            { value: 'otsv', label: 'OTSV' },
+            { value: 'otsv', label: 'Pro' },
           ]}
           onChange={(style) => setDraft({ ...draft, style })}
           testIDPrefix="sb-style"
@@ -182,11 +188,53 @@ export default function ScoreboardSettingScreen() {
 
         {isBoard ? (
           <>
+            <Text style={s.team}>Middle logo</Text>
+            <Group>
+              <View style={s.logoRow}>
+                <View style={s.logoThumb}>
+                  <Image
+                    source={draft.otsv.logoUri ? { uri: draft.otsv.logoUri } : DEFAULT_BOARD_LOGO}
+                    style={StyleSheet.absoluteFill}
+                    resizeMode="contain"
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={s.logoTitle}>
+                    {draft.otsv.logoUri ? 'Your logo' : 'OTSV logo (default)'}
+                  </Text>
+                  <Text style={kitStyles.muted}>
+                    A square PNG with a transparent background looks best.
+                  </Text>
+                </View>
+              </View>
+              <View style={s.logoActions}>
+                <Pressable
+                  onPress={() => void pickBoardLogo()}
+                  accessibilityRole="button"
+                  style={s.logoBtn}
+                  testID="otsv-logo-pick"
+                >
+                  <Text style={s.logoBtnText}>
+                    {draft.otsv.logoUri ? 'Change logo' : 'Choose logo'}
+                  </Text>
+                </Pressable>
+                {draft.otsv.logoUri ? (
+                  <Pressable
+                    onPress={() => setOtsv({ logoUri: null })}
+                    accessibilityRole="button"
+                    style={s.logoBtn}
+                    testID="otsv-logo-default"
+                  >
+                    <Text style={s.logoBtnText}>Use OTSV logo</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </Group>
             <Text style={s.team}>Team 1 (left)</Text>
             <Group>
               <Row
                 label="Name on the board"
-                sub="Shown next to the OTSV logo"
+                sub="Left side of the board"
                 right={
                   <TextInput
                     value={draft.otsv.homeName}
@@ -259,14 +307,15 @@ export default function ScoreboardSettingScreen() {
             </Group>
             <Text style={kitStyles.muted}>
               Score and clock come from the live screen buttons. Each goal plays a 5 second GOAL
-              animation in the stream; taking a goal back stops it.
+              animation in the scoring team&apos;s colour, in the stream; taking a goal back stops
+              it. The clock box uses a darker shade of team 1&apos;s colour.
             </Text>
             <Pressable
               onPress={() => setDraft({ ...draft, otsv: { ...DEFAULT_OTSV } })}
               accessibilityRole="button"
               testID="otsv-reset"
             >
-              <Text style={s.reset}>Reset OTSV colours</Text>
+              <Text style={s.reset}>Reset Pro design</Text>
             </Pressable>
           </>
         ) : null}
@@ -600,6 +649,29 @@ const s = StyleSheet.create({
   swatchOn: { borderWidth: 3, borderColor: colors.teal },
   hexRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   reset: { color: colors.teal, fontSize: 15, fontWeight: '600', textAlign: 'center' },
+  logoRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },
+  logoThumb: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.sm,
+    backgroundColor: '#1C1C1E',
+    overflow: 'hidden',
+  },
+  logoTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
+  logoActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.md,
+  },
+  logoBtn: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  logoBtnText: { color: colors.text, fontSize: 15, fontWeight: '600' },
   hexInput: {
     backgroundColor: '#1C1C1E',
     borderRadius: radius.sm,

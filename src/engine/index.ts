@@ -12,6 +12,7 @@ import SuperliveEngineModule, {
 const API_METHODS = [
   'startPreview',
   'stopPreview',
+  'restartPreview',
   'startStream',
   'stopStream',
   'switchCamera',
@@ -61,6 +62,7 @@ export type {
   EnginePreviewProps,
   ThermalState,
   OverlayLayer,
+  PreviewStatusEvent,
   StreamStatsEvent,
   StreamStatus,
   StreamStatusEvent,

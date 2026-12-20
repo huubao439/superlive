@@ -261,14 +261,19 @@ With Facebook signed in, you pick your profile or one of your Pages, create a li
 - The sign-in token lasts about 1–2 hours (no app secret means no long-lived token), so sign in again before each match. Page tokens are never saved.
 - Facebook starts showing the video a few seconds after the stream arrives; the Live screen shows "Starting…" until then.
 
-## 11. OTSV scoreboard (engine-drawn, GOAL animation)
+## 11. Pro scoreboard (engine-drawn, GOAL animation)
 
-The "OTSV scoreboard" design (Add → Scoreboard → OTSV) is drawn by the streaming engine itself on
+The "Pro scoreboard" design (Add → Scoreboard → Pro; built from the OTSV package, so the code and
+the saved style id still say `otsv`) is drawn by the streaming engine itself on
 every frame, so its 5-second GOAL animation is part of the video sent to YouTube / Facebook, not
 only the screen. Code: `modules/superlive-engine/ios/OtsvBoard.swift` (iPhone) and
 `modules/superlive-engine/src/web/otsvBoard.ts` (web mock); logo and GOAL sprite sheets are in
 `modules/superlive-engine/ios/OTSV/`. Score, team 2's short name and the clock come from the
-match; team 1's text, colours and the GOAL switch are on its Scoreboard Setting screen.
+match; team 1's text, the middle logo, the colours and the GOAL switch are on its Scoreboard
+Setting screen. The GOAL panel and sweep take the scoring team's colour: the pink/red artwork is
+turned grey at load and blended over the team colour ("hard light"), so the white GOAL text and the
+ball stay white. The clock box is a darker shade of team 1's colour. Both renderers must stay in
+sync.
 
 The board font (FVH Premier League Bold) is licensed, so it is **not** in this public repo:
 
@@ -277,4 +282,17 @@ The board font (FVH Premier League Bold) is licensed, so it is **not** in this p
    (`scripts/add-board-font.ps1`; run that script by hand on an IPA downloaded from the Actions
    page). Without the file the board uses Avenir Next Bold.
 
-Only one scoreboard should be on air at a time (hide the classic one when the OTSV board is on).
+Only one scoreboard should be on air at a time (hide the classic one when the Pro board is on).
+
+## 12. New match and the camera watchdog
+
+- **New match on GO LIVE:** the score, period and clock reset to 0 - 0 / 1H / 00:00 unless the
+  match is already fresh, or the live goes to the same event / destination as the last one and that
+  was live less than 20 minutes ago (`src/match/newMatch.ts`). The live screen offers Undo for
+  15 s; a failed GO LIVE puts the old score back.
+- **Camera watchdog (iOS):** two `FrameClock` mixer outputs note the last raw camera frame
+  (track 0) and the last finished frame (track 255). After 4 s without frames the engine re-attaches
+  the camera, then restarts the whole preview; after that it sends `onPreviewStatus` "failed" and
+  the live screen shows **Restart camera** (`engine.restartPreview()`). A `startPreview` that
+  takes over 10 s shows the same note (`src/features/live/previewHealth.ts`).
+- On web: `__superliveMock.freezePreview()` and `__superliveMock.hangPreview(true)` fake both.

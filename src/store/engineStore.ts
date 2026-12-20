@@ -1,6 +1,11 @@
 import { create } from 'zustand';
 
-import type { DeviceStatusEvent, StreamStatsEvent, StreamStatusEvent } from '../engine';
+import type {
+  DeviceStatusEvent,
+  PreviewStatusEvent,
+  StreamStatsEvent,
+  StreamStatusEvent,
+} from '../engine';
 
 type EngineState = {
   /** Result of the engine's hello() smoke test, or an error description. */
@@ -10,6 +15,8 @@ type EngineState = {
   stats: StreamStatsEvent | null;
   /** Heat and battery, from the engine (null until the first preview). */
   device: DeviceStatusEvent | null;
+  /** Camera health: the engine's watchdog, or the app when startPreview hangs or fails. */
+  preview: PreviewStatusEvent;
   /**
    * Estimated upload of the current stream in bytes (sum of reported bitrates over time; the
    * engine has no byte counter). Reset when a new stream starts.
@@ -20,6 +27,7 @@ type EngineState = {
   setStatus: (status: StreamStatusEvent) => void;
   setStats: (stats: StreamStatsEvent | null) => void;
   setDevice: (device: DeviceStatusEvent) => void;
+  setPreview: (preview: PreviewStatusEvent) => void;
 };
 
 export const useEngineStore = create<EngineState>()((set) => ({
@@ -28,6 +36,7 @@ export const useEngineStore = create<EngineState>()((set) => ({
   status: { status: 'idle' },
   stats: null,
   device: null,
+  preview: { state: 'ok' },
   sentBytes: 0,
   setGreeting: (greeting) => set({ greeting, greetingError: null }),
   setGreetingError: (greetingError) => set({ greeting: null, greetingError }),
@@ -48,6 +57,7 @@ export const useEngineStore = create<EngineState>()((set) => ({
       return { stats, sentBytes: (restarted ? 0 : s.sentBytes) + added };
     }),
   setDevice: (device) => set({ device }),
+  setPreview: (preview) => set({ preview }),
 }));
 
 /** True while a stream is connecting, live or reconnecting. */
