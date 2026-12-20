@@ -109,6 +109,22 @@ describe('overlay library (groups)', () => {
     s.removeGroup(gid);
     expect(state().groups.some((g) => g.id === gid)).toBe(false);
   });
+
+  it('deletes several overlays, or several items, at once', () => {
+    const s = state();
+    const a = createBanner();
+    const b = createScoreboard();
+    const c = createHtml();
+    const g1 = s.addGroup(createGroup('One', [a, b, c]));
+    const g2 = s.addGroup(createGroup('Two'));
+    const g3 = s.addGroup(createGroup('Three'));
+    s.removeItems([a.id, c.id]);
+    expect(itemNames(g1)).toEqual([b.name]);
+    s.removeGroups([g2, g3]);
+    expect(groupNames()).not.toContain('Two');
+    expect(groupNames()).not.toContain('Three');
+    expect(groupNames()).toContain('One');
+  });
 });
 
 describe('overlay upgrades and new kinds', () => {

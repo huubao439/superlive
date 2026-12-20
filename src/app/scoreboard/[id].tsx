@@ -1,16 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { safePickImage } from '../../components/ImageRow';
-import { Group, kitStyles, Page, RedButton, Row, ScreenHeader } from '../../components/kit';
+import {
+  Group,
+  kitStyles,
+  Page,
+  RedButton,
+  Row,
+  ScreenHeader,
+  SwitchRow,
+} from '../../components/kit';
 import { Segmented } from '../../components/ui';
 import { useOrientationLock } from '../../features/live/useOrientationLock';
 import { GlassSheet } from '../../features/platforms/components';
+import { engine } from '../../engine';
 import { useNow } from '../../hooks/useNow';
 import { elapsedMs, formatClock } from '../../match/clock';
-import type { ScoreboardColors, ScoreboardStyle, Team } from '../../overlay/types';
+import { boardState, DEFAULT_OTSV, OTSV_SIZE, otsvSettings } from '../../overlay/otsv';
+import type { OtsvSettings, ScoreboardColors, ScoreboardStyle, Team } from '../../overlay/types';
 import { CLASSIC_W, ScoreboardView } from '../../overlay/views/ScoreboardView';
 import { useLiveSettingsStore } from '../../store/liveSettingsStore';
 import { useMatchStore, type Side } from '../../store/matchStore';
@@ -22,10 +32,14 @@ const STYLE_WIDTH: Record<ScoreboardStyle, number> = {
   classic: CLASSIC_W,
   compact: 640,
   centered: 1000,
+  otsv: OTSV_SIZE.w,
 };
 
 type ColorKey = keyof ScoreboardColors;
+type OtsvColorKey = 'homeColor' | 'awayColor' | 'awayTextColor';
+type Picking = { kind: 'classic'; key: ColorKey } | { kind: 'otsv'; key: OtsvColorKey };
 type Draft = {
+  otsv: OtsvSettings;
   home: Pick<Team, 'name' | 'code'>;
   away: Pick<Team, 'name' | 'code'>;
   colors: ScoreboardColors;
@@ -52,10 +66,11 @@ export default function ScoreboardSettingScreen() {
           colors: { ...overlay.colors },
           brandLogoUri: overlay.brandLogoUri,
           style: overlay.style,
+          otsv: otsvSettings(overlay),
         }
       : null,
   );
-  const [picking, setPicking] = useState<ColorKey | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
   const [previewW, setPreviewW] = useState(0);
   const now = useNow(match.clock.running ? 1000 : null);
 
@@ -70,8 +85,15 @@ export default function ScoreboardSettingScreen() {
 
   const setTeam = (side: Side, patch: Partial<Draft['home']>) =>
     setDraft({ ...draft, [side]: { ...draft[side], ...patch } });
-  const setColor = (key: ColorKey, value: string) =>
-    setDraft({ ...draft, colors: { ...draft.colors, [key]: value } });
+  const setColor = (p: Picking, value: string) =>
+    p.kind === 'classic'
+      ? setDraft({ ...draft, colors: { ...draft.colors, [p.key]: value } })
+      : setDraft({ ...draft, otsv: { ...draft.otsv, [p.key]: value } });
+  const setOtsv = (patch: Partial<OtsvSettings>) =>
+    setDraft({ ...draft, otsv: { ...draft.otsv, ...patch } });
+  const pickedValue = (p: Picking) =>
+    p.kind === 'classic' ? draft.colors[p.key] : draft.otsv[p.key];
+  const isBoard = draft.style === 'otsv';
   const pickBrand = async () => {
     const img = await safePickImage({ maxSize: 512, format: 'png' });
     if (img) setDraft({ ...draft, brandLogoUri: img.uri });
@@ -84,6 +106,7 @@ export default function ScoreboardSettingScreen() {
       colors: draft.colors,
       brandLogoUri: draft.brandLogoUri,
       style: draft.style,
+      otsv: draft.otsv,
     });
     back();
   };
@@ -112,7 +135,17 @@ export default function ScoreboardSettingScreen() {
           testID="sb-preview"
         >
           <Text style={s.previewTitle}>Scoreboard Preview</Text>
-          {scale > 0 ? (
+          {isBoard ? (
+            <BoardPreview
+              id={overlay.id}
+              settings={draft.otsv}
+              setup={config}
+              homeScore={match.homeScore}
+              awayScore={match.awayScore}
+              clock={clock.main}
+              width={Math.max(0, previewW - spacing.lg * 2)}
+            />
+          ) : scale > 0 ? (
             <View style={{ height: 110 * scale + 20, alignItems: 'center', overflow: 'hidden' }}>
               <View
                 style={{
@@ -141,136 +174,292 @@ export default function ScoreboardSettingScreen() {
             { value: 'classic', label: 'Classic' },
             { value: 'compact', label: 'Bar' },
             { value: 'centered', label: 'Wide' },
+            { value: 'otsv', label: 'OTSV' },
           ]}
           onChange={(style) => setDraft({ ...draft, style })}
           testIDPrefix="sb-style"
         />
 
-        {(['home', 'away'] as const).map((side) => (
-          <View key={side} style={{ gap: spacing.sm }}>
-            <Text style={s.team}>{draft[side].code || (side === 'home' ? 'Home' : 'Away')}</Text>
+        {isBoard ? (
+          <>
+            <Text style={s.team}>Team 1 (left)</Text>
+            <Group>
+              <Row
+                label="Name on the board"
+                sub="Shown next to the OTSV logo"
+                right={
+                  <TextInput
+                    value={draft.otsv.homeName}
+                    onChangeText={(homeName) => setOtsv({ homeName: homeName.toUpperCase() })}
+                    maxLength={6}
+                    autoCapitalize="characters"
+                    style={s.input}
+                    testID="otsv-home-name"
+                  />
+                }
+              />
+              <ColorRow
+                label="Team Background Color"
+                value={draft.otsv.homeColor}
+                onPress={() => setPicking({ kind: 'otsv', key: 'homeColor' })}
+                testID="otsv-homeColor"
+              />
+            </Group>
+            <Text style={s.team}>Team 2 (right)</Text>
             <Group>
               <Row
                 label="Team Name"
                 right={
                   <TextInput
-                    value={draft[side].name}
-                    onChangeText={(name) => setTeam(side, { name })}
+                    value={draft.away.name}
+                    onChangeText={(name) => setTeam('away', { name })}
                     style={s.input}
                     placeholder="Full name"
                     placeholderTextColor={colors.textMuted}
-                    testID={`sb-${side}-name`}
+                    testID="otsv-away-name"
                   />
                 }
               />
               <Row
                 divider
                 label="Short Name"
-                sub="Shown on the scoreboard"
+                sub="Shown on the board (the match's team 2)"
                 right={
                   <TextInput
-                    value={draft[side].code}
-                    onChangeText={(code) => setTeam(side, { code: code.toUpperCase() })}
+                    value={draft.away.code}
+                    onChangeText={(code) => setTeam('away', { code: code.toUpperCase() })}
                     maxLength={5}
                     autoCapitalize="characters"
                     style={s.input}
-                    testID={`sb-${side}-code`}
+                    testID="otsv-away-code"
                   />
                 }
               />
               <ColorRow
                 label="Team Background Color"
-                value={draft.colors[`${side}Bg`]}
-                onPress={() => setPicking(`${side}Bg`)}
-                testID={`sb-${side}Bg`}
+                value={draft.otsv.awayColor}
+                onPress={() => setPicking({ kind: 'otsv', key: 'awayColor' })}
+                testID="otsv-awayColor"
               />
               <ColorRow
                 label="Team Name Color"
-                value={draft.colors[`${side}Text`]}
-                onPress={() => setPicking(`${side}Text`)}
-                testID={`sb-${side}Text`}
+                value={draft.otsv.awayTextColor}
+                onPress={() => setPicking({ kind: 'otsv', key: 'awayTextColor' })}
+                testID="otsv-awayTextColor"
               />
             </Group>
-          </View>
-        ))}
-
-        <Text style={s.team}>Score & clock</Text>
-        <Group>
-          <ColorRow
-            first
-            label="Score Title Color"
-            value={draft.colors.scoreText}
-            onPress={() => setPicking('scoreText')}
-            testID="sb-scoreText"
-          />
-          <ColorRow
-            label="Set Background Color"
-            value={draft.colors.scoreBg}
-            onPress={() => setPicking('scoreBg')}
-            testID="sb-scoreBg"
-          />
-          <ColorRow
-            label="Game Title Color"
-            value={draft.colors.clockText}
-            onPress={() => setPicking('clockText')}
-            testID="sb-clockText"
-          />
-          <ColorRow
-            label="Game Background Color"
-            value={draft.colors.clockBg}
-            onPress={() => setPicking('clockBg')}
-            testID="sb-clockBg"
-          />
-        </Group>
-
-        <Text style={s.team}>Media Brand Logo</Text>
-        <View style={s.brandRow}>
-          <Pressable
-            onPress={() => void pickBrand()}
-            style={s.brandBox}
-            accessibilityRole="button"
-            accessibilityLabel="Choose media brand logo"
-            testID="sb-brand"
-          >
-            {draft.brandLogoUri ? (
-              <Image
-                source={{ uri: draft.brandLogoUri }}
-                style={StyleSheet.absoluteFill}
-                resizeMode="contain"
+            <Text style={s.team}>GOAL animation</Text>
+            <Group>
+              <SwitchRow
+                label="Play when a score goes up"
+                value={draft.otsv.effects}
+                onChange={(effects) => setOtsv({ effects })}
+                testID="otsv-effects"
               />
-            ) : (
-              <Ionicons name="image-outline" size={34} color={colors.textMuted} />
-            )}
-          </Pressable>
-          <Text style={[kitStyles.muted, { flex: 1 }]}>
-            Shown between the two scores. A square PNG with a transparent background works best.
-          </Text>
-          {draft.brandLogoUri ? (
+            </Group>
+            <Text style={kitStyles.muted}>
+              Score and clock come from the live screen buttons. Each goal plays a 5 second GOAL
+              animation in the stream; taking a goal back stops it.
+            </Text>
             <Pressable
-              onPress={() => setDraft({ ...draft, brandLogoUri: null })}
-              hitSlop={10}
-              accessibilityLabel="Remove brand logo"
+              onPress={() => setDraft({ ...draft, otsv: { ...DEFAULT_OTSV } })}
+              accessibilityRole="button"
+              testID="otsv-reset"
             >
-              <Ionicons name="trash-outline" size={24} color={colors.textMuted} />
+              <Text style={s.reset}>Reset OTSV colours</Text>
             </Pressable>
-          ) : null}
-        </View>
+          </>
+        ) : null}
+
+        {!isBoard &&
+          (['home', 'away'] as const).map((side) => (
+            <View key={side} style={{ gap: spacing.sm }}>
+              <Text style={s.team}>{draft[side].code || (side === 'home' ? 'Home' : 'Away')}</Text>
+              <Group>
+                <Row
+                  label="Team Name"
+                  right={
+                    <TextInput
+                      value={draft[side].name}
+                      onChangeText={(name) => setTeam(side, { name })}
+                      style={s.input}
+                      placeholder="Full name"
+                      placeholderTextColor={colors.textMuted}
+                      testID={`sb-${side}-name`}
+                    />
+                  }
+                />
+                <Row
+                  divider
+                  label="Short Name"
+                  sub="Shown on the scoreboard"
+                  right={
+                    <TextInput
+                      value={draft[side].code}
+                      onChangeText={(code) => setTeam(side, { code: code.toUpperCase() })}
+                      maxLength={5}
+                      autoCapitalize="characters"
+                      style={s.input}
+                      testID={`sb-${side}-code`}
+                    />
+                  }
+                />
+                <ColorRow
+                  label="Team Background Color"
+                  value={draft.colors[`${side}Bg`]}
+                  onPress={() => setPicking({ kind: 'classic', key: `${side}Bg` })}
+                  testID={`sb-${side}Bg`}
+                />
+                <ColorRow
+                  label="Team Name Color"
+                  value={draft.colors[`${side}Text`]}
+                  onPress={() => setPicking({ kind: 'classic', key: `${side}Text` })}
+                  testID={`sb-${side}Text`}
+                />
+              </Group>
+            </View>
+          ))}
+
+        {isBoard ? null : (
+          <>
+            <Text style={s.team}>Score & clock</Text>
+            <Group>
+              <ColorRow
+                first
+                label="Score Title Color"
+                value={draft.colors.scoreText}
+                onPress={() => setPicking({ kind: 'classic', key: 'scoreText' })}
+                testID="sb-scoreText"
+              />
+              <ColorRow
+                label="Set Background Color"
+                value={draft.colors.scoreBg}
+                onPress={() => setPicking({ kind: 'classic', key: 'scoreBg' })}
+                testID="sb-scoreBg"
+              />
+              <ColorRow
+                label="Game Title Color"
+                value={draft.colors.clockText}
+                onPress={() => setPicking({ kind: 'classic', key: 'clockText' })}
+                testID="sb-clockText"
+              />
+              <ColorRow
+                label="Game Background Color"
+                value={draft.colors.clockBg}
+                onPress={() => setPicking({ kind: 'classic', key: 'clockBg' })}
+                testID="sb-clockBg"
+              />
+            </Group>
+
+            <Text style={s.team}>Media Brand Logo</Text>
+            <View style={s.brandRow}>
+              <Pressable
+                onPress={() => void pickBrand()}
+                style={s.brandBox}
+                accessibilityRole="button"
+                accessibilityLabel="Choose media brand logo"
+                testID="sb-brand"
+              >
+                {draft.brandLogoUri ? (
+                  <Image
+                    source={{ uri: draft.brandLogoUri }}
+                    style={StyleSheet.absoluteFill}
+                    resizeMode="contain"
+                  />
+                ) : (
+                  <Ionicons name="image-outline" size={34} color={colors.textMuted} />
+                )}
+              </Pressable>
+              <Text style={[kitStyles.muted, { flex: 1 }]}>
+                Shown between the two scores. A square PNG with a transparent background works best.
+              </Text>
+              {draft.brandLogoUri ? (
+                <Pressable
+                  onPress={() => setDraft({ ...draft, brandLogoUri: null })}
+                  hitSlop={10}
+                  accessibilityLabel="Remove brand logo"
+                >
+                  <Ionicons name="trash-outline" size={24} color={colors.textMuted} />
+                </Pressable>
+              ) : null}
+            </View>
+          </>
+        )}
       </Page>
 
       {picking ? (
         <GlassSheet
-          title={COLOR_TITLES[picking]}
+          title={
+            picking.kind === 'classic' ? COLOR_TITLES[picking.key] : OTSV_COLOR_TITLES[picking.key]
+          }
           onClose={() => setPicking(null)}
           maxHeight="60%"
           testID="sheet-color"
         >
           <ColorChooser
-            value={draft.colors[picking]}
+            value={pickedValue(picking)}
             onChange={(c) => setColor(picking, c)}
             onDone={() => setPicking(null)}
           />
         </GlassSheet>
       ) : null}
+    </View>
+  );
+}
+
+const OTSV_COLOR_TITLES: Record<OtsvColorKey, string> = {
+  homeColor: 'Team 1 Background Color',
+  awayColor: 'Team 2 Background Color',
+  awayTextColor: 'Team 2 Name Color',
+};
+
+/** The OTSV board at rest, drawn by the engine (the same renderer as the stream). */
+function BoardPreview({
+  id,
+  settings,
+  setup,
+  homeScore,
+  awayScore,
+  clock,
+  width,
+}: {
+  id: string;
+  settings: OtsvSettings;
+  setup: Parameters<typeof boardState>[1];
+  homeScore: number;
+  awayScore: number;
+  clock: string;
+  width: number;
+}) {
+  const [uri, setUri] = useState<string | null>(null);
+  const board = boardState(settings, setup, homeScore, awayScore, clock);
+  const key = JSON.stringify(board);
+  useEffect(() => {
+    if (width <= 0) return;
+    let live = true;
+    engine
+      .renderBoardImage(`${id}-preview`, JSON.parse(key), Math.round(width * 2))
+      .then((u) => {
+        if (live && u) setUri(u);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [id, key, width]);
+  const h = (width * OTSV_SIZE.h) / OTSV_SIZE.w;
+  return (
+    <View style={{ alignItems: 'center', paddingHorizontal: spacing.lg }}>
+      {uri ? (
+        <Image
+          source={{ uri }}
+          style={{ width, height: h }}
+          resizeMode="contain"
+          testID="otsv-preview"
+        />
+      ) : (
+        <View style={{ width, height: h }} />
+      )}
     </View>
   );
 }
@@ -373,7 +562,7 @@ const s = StyleSheet.create({
   previewTitle: { color: colors.text, fontSize: 17, fontWeight: '700', textAlign: 'center' },
   team: { color: colors.text, fontSize: 20, fontWeight: '800', marginTop: spacing.sm },
   input: {
-    minWidth: 120,
+    minWidth: 100,
     maxWidth: 220,
     color: colors.text,
     fontSize: 17,
@@ -410,6 +599,7 @@ const s = StyleSheet.create({
   },
   swatchOn: { borderWidth: 3, borderColor: colors.teal },
   hexRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  reset: { color: colors.teal, fontSize: 15, fontWeight: '600', textAlign: 'center' },
   hexInput: {
     backgroundColor: '#1C1C1E',
     borderRadius: radius.sm,

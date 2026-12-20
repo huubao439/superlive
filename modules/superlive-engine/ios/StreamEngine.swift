@@ -257,6 +257,12 @@ final class StreamEngine {
     }
   }
 
+  func updateOverlayBoard(id: String, state: BoardStateData) {
+    Task { @ScreenActor [compositor] in
+      compositor.updateBoard(id: id, state: state)
+    }
+  }
+
   // MARK: Session
 
   /// Connects and publishes a fresh RTMP session. On reconnect the adaptive bitrate continues

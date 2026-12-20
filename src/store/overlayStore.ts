@@ -23,6 +23,8 @@ type OverlayState = {
   /** Takes every overlay off air (e.g. "clean feed"). */
   hideAll: () => void;
   removeGroup: (groupId: string) => void;
+  /** Deletes several overlays (with everything in them) at once. */
+  removeGroups: (groupIds: string[]) => void;
   duplicateGroup: (groupId: string) => string | null;
   /** Moves a group one step up (towards the top) or down in the stack. */
   moveGroup: (groupId: string, direction: 'up' | 'down') => void;
@@ -34,6 +36,8 @@ type OverlayState = {
   /** Shows or hides an item inside its overlay. */
   setVisible: (itemId: string, visible: boolean) => void;
   remove: (itemId: string) => void;
+  /** Deletes several items at once (from whichever overlays hold them). */
+  removeItems: (itemIds: string[]) => void;
   /** Copies an item into the same group (slightly offset) and returns the copy's id. */
   duplicate: (itemId: string) => string | null;
   /** Moves an item one step up or down inside its group. */
@@ -102,6 +106,10 @@ export const useOverlayStore = create<OverlayState>()(
           set((s) => ({ groups: s.groups.map((g) => (g.visible ? { ...g, visible: false } : g)) })),
         removeGroup: (groupId) =>
           set((s) => ({ groups: s.groups.filter((g) => g.id !== groupId) })),
+        removeGroups: (groupIds) => {
+          const drop = new Set(groupIds);
+          set((s) => ({ groups: s.groups.filter((g) => !drop.has(g.id)) }));
+        },
         duplicateGroup: (groupId) => {
           const src = get().groups.find((g) => g.id === groupId);
           if (!src) return null;
@@ -134,6 +142,16 @@ export const useOverlayStore = create<OverlayState>()(
           patchItem(itemId, (o) => ({ ...o, layout: { ...o.layout, ...patch } })),
         setVisible: (itemId, visible) => patchItem(itemId, (o) => ({ ...o, visible })),
         remove: (itemId) => patchItemGroup(itemId, (items) => items.filter((o) => o.id !== itemId)),
+        removeItems: (itemIds) => {
+          const drop = new Set(itemIds);
+          set((s) => ({
+            groups: s.groups.map((g) =>
+              g.items.some((o) => drop.has(o.id))
+                ? { ...g, items: g.items.filter((o) => !drop.has(o.id)), updatedAt: Date.now() }
+                : g,
+            ),
+          }));
+        },
         duplicate: (itemId) => {
           let copyId: string | null = null;
           patchItemGroup(itemId, (items, i) => {

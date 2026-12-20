@@ -25,6 +25,7 @@ export const MAX_SCALE = 4;
 export function estimatedSize(o: Overlay): Size {
   switch (o.kind) {
     case 'scoreboard':
+      if (o.style === 'otsv') return { w: 752, h: 149 }; // OTSV_SIZE (otsv.ts)
       if (o.style === 'classic') return { w: 540, h: 97 };
       return o.style === 'centered' ? { w: 1000, h: 150 } : { w: 640, h: 108 };
     case 'html':

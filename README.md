@@ -260,3 +260,21 @@ With Facebook signed in, you pick your profile or one of your Pages, create a li
 - Facebook only lets a **profile** go live if the account is at least 60 days old and the profile has at least 100 followers. Pages work without that. The app explains these errors plainly.
 - The sign-in token lasts about 1–2 hours (no app secret means no long-lived token), so sign in again before each match. Page tokens are never saved.
 - Facebook starts showing the video a few seconds after the stream arrives; the Live screen shows "Starting…" until then.
+
+## 11. OTSV scoreboard (engine-drawn, GOAL animation)
+
+The "OTSV scoreboard" design (Add → Scoreboard → OTSV) is drawn by the streaming engine itself on
+every frame, so its 5-second GOAL animation is part of the video sent to YouTube / Facebook, not
+only the screen. Code: `modules/superlive-engine/ios/OtsvBoard.swift` (iPhone) and
+`modules/superlive-engine/src/web/otsvBoard.ts` (web mock); logo and GOAL sprite sheets are in
+`modules/superlive-engine/ios/OTSV/`. Score, team 2's short name and the clock come from the
+match; team 1's text, colours and the GOAL switch are on its Scoreboard Setting screen.
+
+The board font (FVH Premier League Bold) is licensed, so it is **not** in this public repo:
+
+1. Copy `FVH PremierLeagueW01-Bold.otf` to `public/fonts/otsv-board.otf` (git-ignored).
+2. The web dev server then uses it, and `npm run build:ios` adds it to the downloaded IPA
+   (`scripts/add-board-font.ps1`; run that script by hand on an IPA downloaded from the Actions
+   page). Without the file the board uses Avenir Next Bold.
+
+Only one scoreboard should be on air at a time (hide the classic one when the OTSV board is on).

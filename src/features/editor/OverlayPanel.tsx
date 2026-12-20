@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ImageRow, safePickImage } from '../../components/ImageRow';
-import { kitStyles } from '../../components/kit';
+import { kitStyles, RedButton } from '../../components/kit';
 import { Button, ColorPicker, Field, Segmented, Stepper } from '../../components/ui';
 import {
   anchorPosition,
@@ -28,6 +28,7 @@ import {
   type WebOverlay,
 } from '../../overlay/types';
 import { normalizeUrl } from '../../overlay/defaults';
+import { confirm } from '../../lib/confirm';
 import { useMatchStore } from '../../store/matchStore';
 import { useOverlayImageStore } from '../../store/overlayImageStore';
 import { useOverlayStore } from '../../store/overlayStore';
@@ -428,30 +429,107 @@ export function LayerList({
   groupId,
   selected,
   onSelect,
+  onDeleted,
+  startPicking = false,
 }: {
   groupId: string;
-  selected: string;
+  selected: string | null;
   onSelect: (id: string) => void;
+  /** After a multi-delete (the selection may be gone). */
+  onDeleted?: () => void;
+  /** Open straight in select mode. */
+  startPicking?: boolean;
 }) {
+  // Select mode: ticked item ids (null = normal mode).
+  const [picked, setPicked] = useState<Set<string> | null>(() => (startPicking ? new Set() : null));
   // The items of this overlay only (its own stack).
   const overlays = useOverlayStore(
     (s) => s.groups.find((g) => g.id === groupId)?.items ?? NO_ITEMS,
   );
-  const { setVisible, move } = useOverlayStore.getState();
+  const { setVisible, move, removeItems } = useOverlayStore.getState();
   const images = useOverlayImageStore((s) => s.images);
   const list = [...overlays].reverse();
+  const toggle = (id: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const deletePicked = async () => {
+    if (!picked?.size) return;
+    const n = picked.size;
+    if (
+      await confirm(
+        n === 1 ? 'Delete 1 item?' : `Delete ${n} items?`,
+        'They are removed from this overlay.',
+        'Delete',
+      )
+    ) {
+      removeItems([...picked]);
+      setPicked(null);
+      onDeleted?.();
+    }
+  };
   return (
     <View style={{ gap: spacing.sm }}>
+      {overlays.length > 0 ? (
+        <View style={styles.pickBar}>
+          {picked ? (
+            <>
+              <Pressable
+                onPress={() =>
+                  setPicked(
+                    picked.size === overlays.length
+                      ? new Set()
+                      : new Set(overlays.map((o) => o.id)),
+                  )
+                }
+                hitSlop={8}
+                accessibilityRole="button"
+                testID="layers-select-all"
+              >
+                <Text style={styles.pickLink}>
+                  {picked.size === overlays.length ? 'Select none' : 'Select all'}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setPicked(null)}
+                hitSlop={8}
+                accessibilityRole="button"
+                testID="layers-select-cancel"
+              >
+                <Text style={[styles.pickLink, { fontWeight: '700' }]}>Cancel</Text>
+              </Pressable>
+            </>
+          ) : (
+            <Pressable
+              onPress={() => setPicked(new Set())}
+              hitSlop={8}
+              accessibilityRole="button"
+              testID="layers-select"
+            >
+              <Text style={styles.pickLink}>Select</Text>
+            </Pressable>
+          )}
+        </View>
+      ) : null}
       {list.map((o, i) => {
-        const on = o.id === selected;
+        const on = picked ? picked.has(o.id) : o.id === selected;
         const index = overlays.length - 1 - i;
         return (
           <Pressable
             key={o.id}
-            onPress={() => onSelect(o.id)}
+            onPress={() => (picked ? toggle(o.id) : onSelect(o.id))}
             style={[styles.layerRow, on && styles.layerRowOn]}
+            accessibilityState={picked ? { checked: on } : { selected: on }}
             testID={`layer-${o.name}`}
           >
+            {picked ? (
+              <View style={[styles.check, on && styles.checkOn]}>
+                {on ? <Ionicons name="checkmark" size={18} color="#000" /> : null}
+              </View>
+            ) : null}
             <View style={styles.layerThumb}>
               {images[o.id] ? (
                 <Image
@@ -470,7 +548,7 @@ export function LayerList({
                 {o.locked ? ' · locked' : ''}
               </Text>
             </View>
-            {on ? (
+            {on && !picked ? (
               <>
                 <IconBtn
                   icon="chevron-up"
@@ -488,15 +566,25 @@ export function LayerList({
                 />
               </>
             ) : null}
-            <IconBtn
-              icon={o.visible ? 'eye' : 'eye-off-outline'}
-              label={o.visible ? `Hide ${o.name}` : `Show ${o.name}`}
-              onPress={() => setVisible(o.id, !o.visible)}
-              active={o.visible}
-            />
+            {picked ? null : (
+              <IconBtn
+                icon={o.visible ? 'eye' : 'eye-off-outline'}
+                label={o.visible ? `Hide ${o.name}` : `Show ${o.name}`}
+                onPress={() => setVisible(o.id, !o.visible)}
+                active={o.visible}
+              />
+            )}
           </Pressable>
         );
       })}
+      {picked ? (
+        <RedButton
+          label={picked.size ? `Delete (${picked.size})` : 'Delete'}
+          onPress={() => void deletePicked()}
+          disabled={!picked.size}
+          testID="layers-delete-selected"
+        />
+      ) : null}
     </View>
   );
 }
@@ -580,6 +668,18 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   layerRowOn: { borderColor: colors.teal },
+  pickBar: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.lg },
+  pickLink: { color: colors.teal, fontSize: 16 },
+  check: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkOn: { backgroundColor: colors.teal, borderColor: colors.teal },
   layerThumb: {
     width: 64,
     height: 36,

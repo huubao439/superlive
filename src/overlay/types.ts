@@ -22,8 +22,22 @@ export type MatchSetup = {
   away: Team;
 };
 
-/** classic: two team boxes around a score box with the brand logo, clock tab below (default). */
-export type ScoreboardStyle = 'classic' | 'compact' | 'centered';
+/**
+ * classic: two team boxes around a score box with the brand logo, clock tab below (default).
+ * otsv: the OTSV board, drawn by the streaming engine itself with a 5 s GOAL animation.
+ */
+export type ScoreboardStyle = 'classic' | 'compact' | 'centered' | 'otsv';
+
+/** Settings of the OTSV board (its own "Scoreboard Setting"); see overlay/otsv.ts. */
+export type OtsvSettings = {
+  /** Text in the left (team 1) box; team 2 comes from the match. */
+  homeName: string;
+  homeColor: string;
+  awayColor: string;
+  awayTextColor: string;
+  /** Play the GOAL animation when a score goes up. */
+  effects: boolean;
+};
 
 /** Colours of the classic scoreboard ("Scoreboard Setting" screen). */
 export type ScoreboardColors = {
@@ -82,6 +96,8 @@ export type ScoreboardOverlay = OverlayBase & {
   colors: ScoreboardColors;
   /** "Media brand logo" between the two scores; null shows a dash. */
   brandLogoUri: string | null;
+  /** OTSV board settings (style 'otsv'); missing fields use DEFAULT_OTSV. */
+  otsv?: OtsvSettings;
 };
 
 /**

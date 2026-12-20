@@ -32,4 +32,7 @@ Pod::Spec.new do |s|
   }
 
   s.source_files = "**/*.{h,m,mm,swift,hpp,cpp}"
+
+  # OTSV scoreboard logo and GOAL sprite sheets (OtsvBoard.swift loads them from this bundle).
+  s.resource_bundles = { 'SuperliveOTSV' => ['OTSV/*.{png,jpg}'] }
 end

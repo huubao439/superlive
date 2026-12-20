@@ -21,6 +21,8 @@ const API_METHODS = [
   'setBitrate',
   'setOverlayLayers',
   'updateOverlayImage',
+  'updateOverlayBoard',
+  'renderBoardImage',
 ] as const satisfies readonly (keyof SuperliveEngineApi)[];
 
 /**
@@ -41,7 +43,7 @@ export const engine: SuperliveEngineApi = (() => {
               warned.add(name);
               console.warn(`[engine] ${name} is not implemented on ${Platform.OS} yet`);
             }
-            return name.startsWith('set') || name === 'updateOverlayImage'
+            return name.startsWith('set') || name.startsWith('update')
               ? undefined
               : Promise.resolve();
           };
@@ -52,7 +54,9 @@ export const engine: SuperliveEngineApi = (() => {
 /** The raw module, for the hello()/ping() smoke test and event listeners. */
 export { SuperliveEngineModule, EnginePreview };
 export { adaptiveFloorKbps, RECONNECT_WINDOW_MS } from '../../modules/superlive-engine';
+export { BOARD_ASPECT } from '../../modules/superlive-engine';
 export type {
+  BoardState,
   DeviceStatusEvent,
   EnginePreviewProps,
   ThermalState,

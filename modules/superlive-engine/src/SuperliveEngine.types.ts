@@ -37,6 +37,36 @@ export type OverlayLayer = {
    * second. Used for the banner's scrolling ticker so it does not need re-capturing every frame.
    */
   scroll?: { speed: number };
+  /**
+   * Optional animated scoreboard drawn by the engine itself every frame (so its GOAL animation is
+   * part of the outgoing video). When set, `uri` is ignored by the engine: the board is rendered
+   * natively inside the x/y/w/h box (aspect BOARD_ASPECT, left-aligned).
+   */
+  board?: BoardState;
+};
+
+/** Design width:height of the engine-drawn scoreboard box (1504 x 298 design pixels). */
+export const BOARD_ASPECT = 1504 / 298;
+
+/**
+ * State of an engine-drawn scoreboard ("OTSV" design). Pass new totals, never deltas: when a
+ * score goes up and `effects` is on, the engine plays the 5 s GOAL animation for that side
+ * (the new number appears at the end); when it goes down, a running animation stops at once.
+ * The first state a layer gets never animates (app restart, new match).
+ */
+export type BoardState = {
+  design: 'otsv';
+  home: number;
+  away: number;
+  homeName: string;
+  awayName: string;
+  /** CSS hex colours, e.g. "#bb0e68". */
+  homeColor: string;
+  awayColor: string;
+  awayTextColor: string;
+  /** Text in the clock box, e.g. "25:04". */
+  clock: string;
+  effects: boolean;
 };
 
 export type StreamStatus = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'failed' | 'stopped';
@@ -93,6 +123,14 @@ export interface SuperliveEngineApi {
   setOverlayLayers(layers: OverlayLayer[]): void;
   /** Fast path: swap one layer's image (scoreboard clock tick) without touching the others. */
   updateOverlayImage(id: string, uri: string): void;
+  /** Fast path for an engine-drawn scoreboard: new score / names / clock for one board layer. */
+  updateOverlayBoard(id: string, board: BoardState): void;
+  /**
+   * Draws a board at rest (no animation) to a PNG for the editor and thumbnails, `width` pixels
+   * wide. Resolves a file:// URI on iOS (the previous image of the same id is deleted) or a data:
+   * URI on web.
+   */
+  renderBoardImage(id: string, board: BoardState, width: number): Promise<string>;
 }
 
 export type EnginePreviewProps = {

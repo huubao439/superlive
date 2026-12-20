@@ -27,6 +27,7 @@ import { hasOpenBroadcast, startLive, stopLive } from '../live/controller';
 import { elapsedMs, formatClock, PERIODS } from '../match/clock';
 import { DEFAULT_SCOREBOARD_COLORS } from '../overlay/defaults';
 import { scoreOnAir } from '../overlay/layers';
+import { otsvSettings } from '../overlay/otsv';
 import { isStreamActive, useEngineStore } from '../store/engineStore';
 import { useLiveSettingsStore } from '../store/liveSettingsStore';
 import { useLiveTargetStore, type LiveTarget } from '../store/liveTargetStore';
@@ -69,7 +70,10 @@ export default function LiveScreen() {
   // A phone on its side is short: smaller buttons so the side columns fit between top and bottom.
   const win = useWindowDimensions();
   const compact = win.height < 520;
-  const btn = compact ? 42 : 50;
+  // Narrow (a phone held upright): the timer and stats move to a second row under the buttons.
+  const narrow = win.width < 520;
+  const btn = compact || win.width < 360 ? 42 : 50;
+  const topRows = narrow ? 104 : 60;
   const status = useEngineStore((s) => s.status);
   const stats = useEngineStore((s) => s.stats);
   const device = useEngineStore((s) => s.device);
@@ -155,6 +159,7 @@ export default function LiveScreen() {
       <View
         style={[
           styles.top,
+          narrow && styles.topNarrow,
           {
             top: insets.top + spacing.sm,
             left: insets.left + spacing.md,
@@ -163,81 +168,161 @@ export default function LiveScreen() {
         ]}
         pointerEvents="box-none"
       >
-        <View style={styles.topSide}>
-          <Pressable
-            onPress={() => void engine.switchCamera()}
-            accessibilityRole="button"
-            accessibilityLabel="Switch camera"
-            testID="live-camera"
-          >
-            <Glass interactive style={styles.camPill}>
-              <Ionicons name="camera-reverse-outline" size={20} color="#fff" />
-              <Text style={styles.camText}>CAM</Text>
-            </Glass>
-          </Pressable>
-          {link ? (
-            <RoundIcon
-              icon="share-outline"
-              label="Share watch link"
-              size={44}
-              onPress={() => void Share.share({ message: link, url: link })}
-              testID="live-share"
-            />
-          ) : null}
-        </View>
+        {narrow ? (
+          <>
+            <View style={styles.topRow} pointerEvents="box-none">
+              <View style={styles.topSide}>
+                <Pressable
+                  onPress={() => void engine.switchCamera()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Switch camera"
+                  testID="live-camera"
+                >
+                  <Glass interactive style={styles.camPill}>
+                    <Ionicons name="camera-reverse-outline" size={20} color="#fff" />
+                    <Text style={styles.camText}>CAM</Text>
+                  </Glass>
+                </Pressable>
+                {link ? (
+                  <RoundIcon
+                    icon="share-outline"
+                    label="Share watch link"
+                    size={44}
+                    onPress={() => void Share.share({ message: link, url: link })}
+                    testID="live-share"
+                  />
+                ) : null}
+              </View>
 
-        <View style={styles.topCenter} pointerEvents="box-none">
-          <Glass style={styles.timer} tint={statusTint} testID="live-status">
-            <Text style={styles.timerText}>
-              {status.status === 'idle' ? '' : `${STATUS_LABEL[status.status]}  `}
-              {formatDuration(active ? (stats?.durationSec ?? 0) : 0)}
-            </Text>
-          </Glass>
-          <View style={styles.chips}>
-            {active ? <Chip text={formatBytes(sentBytes)} testID="live-data" /> : null}
-            {battery ? (
-              <Chip icon={device?.charging ? 'flash' : 'battery-half'} text={battery} />
-            ) : null}
-            <Chip
-              text={`${QUALITY_PRESETS[quality].badge} ${config.fps} FPS`}
-              testID="live-quality"
-            />
-            <Chip text={kbpsText} testID="live-stats" />
-          </View>
-        </View>
+              <View style={[styles.topSide, { justifyContent: 'flex-end' }]}>
+                <RoundIcon
+                  icon="football-outline"
+                  label="Match"
+                  size={44}
+                  onPress={() => setPanel(panel === 'match' ? null : 'match')}
+                  active={panel === 'match'}
+                />
+                <RoundIcon
+                  icon="layers"
+                  label="Overlays"
+                  size={44}
+                  badge={String(shown)}
+                  onPress={() => setPanel(panel === 'overlays' ? null : 'overlays')}
+                  active={panel === 'overlays'}
+                  testID="live-overlays"
+                />
+                <RoundIcon
+                  icon="close"
+                  label={active ? 'End stream' : 'Close'}
+                  size={44}
+                  onPress={() => void close()}
+                  testID="live-back"
+                />
+              </View>
+            </View>
+            <View style={styles.topCenter} pointerEvents="box-none">
+              <Glass style={styles.timer} tint={statusTint} testID="live-status">
+                <Text style={styles.timerText}>
+                  {status.status === 'idle' ? '' : `${STATUS_LABEL[status.status]}  `}
+                  {formatDuration(active ? (stats?.durationSec ?? 0) : 0)}
+                </Text>
+              </Glass>
+              <View style={styles.chips}>
+                {active ? <Chip text={formatBytes(sentBytes)} testID="live-data" /> : null}
+                {battery ? (
+                  <Chip icon={device?.charging ? 'flash' : 'battery-half'} text={battery} />
+                ) : null}
+                <Chip
+                  text={`${QUALITY_PRESETS[quality].badge} ${config.fps} FPS`}
+                  testID="live-quality"
+                />
+                <Chip text={kbpsText} testID="live-stats" />
+              </View>
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={styles.topSide}>
+              <Pressable
+                onPress={() => void engine.switchCamera()}
+                accessibilityRole="button"
+                accessibilityLabel="Switch camera"
+                testID="live-camera"
+              >
+                <Glass interactive style={styles.camPill}>
+                  <Ionicons name="camera-reverse-outline" size={20} color="#fff" />
+                  <Text style={styles.camText}>CAM</Text>
+                </Glass>
+              </Pressable>
+              {link ? (
+                <RoundIcon
+                  icon="share-outline"
+                  label="Share watch link"
+                  size={44}
+                  onPress={() => void Share.share({ message: link, url: link })}
+                  testID="live-share"
+                />
+              ) : null}
+            </View>
 
-        <View style={[styles.topSide, { justifyContent: 'flex-end' }]}>
-          <RoundIcon
-            icon="football-outline"
-            label="Match"
-            size={44}
-            onPress={() => setPanel(panel === 'match' ? null : 'match')}
-            active={panel === 'match'}
-          />
-          <RoundIcon
-            icon="layers"
-            label="Overlays"
-            size={44}
-            badge={String(shown)}
-            onPress={() => setPanel(panel === 'overlays' ? null : 'overlays')}
-            active={panel === 'overlays'}
-            testID="live-overlays"
-          />
-          <RoundIcon
-            icon="close"
-            label={active ? 'End stream' : 'Close'}
-            size={44}
-            onPress={() => void close()}
-            testID="live-back"
-          />
-        </View>
+            <View style={styles.topCenter} pointerEvents="box-none">
+              <Glass style={styles.timer} tint={statusTint} testID="live-status">
+                <Text style={styles.timerText}>
+                  {status.status === 'idle' ? '' : `${STATUS_LABEL[status.status]}  `}
+                  {formatDuration(active ? (stats?.durationSec ?? 0) : 0)}
+                </Text>
+              </Glass>
+              <View style={styles.chips}>
+                {active ? <Chip text={formatBytes(sentBytes)} testID="live-data" /> : null}
+                {battery ? (
+                  <Chip icon={device?.charging ? 'flash' : 'battery-half'} text={battery} />
+                ) : null}
+                <Chip
+                  text={`${QUALITY_PRESETS[quality].badge} ${config.fps} FPS`}
+                  testID="live-quality"
+                />
+                <Chip text={kbpsText} testID="live-stats" />
+              </View>
+            </View>
+
+            <View style={[styles.topSide, { justifyContent: 'flex-end' }]}>
+              <RoundIcon
+                icon="football-outline"
+                label="Match"
+                size={44}
+                onPress={() => setPanel(panel === 'match' ? null : 'match')}
+                active={panel === 'match'}
+              />
+              <RoundIcon
+                icon="layers"
+                label="Overlays"
+                size={44}
+                badge={String(shown)}
+                onPress={() => setPanel(panel === 'overlays' ? null : 'overlays')}
+                active={panel === 'overlays'}
+                testID="live-overlays"
+              />
+              <RoundIcon
+                icon="close"
+                label={active ? 'End stream' : 'Close'}
+                size={44}
+                onPress={() => void close()}
+                testID="live-back"
+              />
+            </View>
+          </>
+        )}
       </View>
 
       {/* Messages */}
       <View
         style={[
           styles.messages,
-          { top: insets.top + 110, left: insets.left + 96, right: insets.right + 96 },
+          {
+            top: insets.top + topRows + 50,
+            left: insets.left + (narrow ? spacing.md : 96),
+            right: insets.right + (narrow ? spacing.md : 96),
+          },
         ]}
         pointerEvents="box-none"
       >
@@ -267,11 +352,12 @@ export default function LiveScreen() {
       <MatchColumn
         bounds={{
           left: insets.left + spacing.md,
-          top: insets.top + 60,
+          top: insets.top + topRows,
           right: win.width - insets.right - spacing.md,
           bottom: win.height - insets.bottom - spacing.sm,
         }}
         compact={compact}
+        tiny={win.height < 360}
         onMore={() => setPanel(panel === 'match' ? null : 'match')}
       />
 
@@ -281,8 +367,8 @@ export default function LiveScreen() {
           styles.side,
           {
             right: insets.right + spacing.md,
-            top: insets.top + 60,
-            bottom: insets.bottom + spacing.sm,
+            top: insets.top + topRows,
+            bottom: insets.bottom + (narrow ? 150 : spacing.sm),
             alignItems: 'flex-end',
           },
         ]}
@@ -319,15 +405,15 @@ export default function LiveScreen() {
           styles.bottom,
           {
             bottom: insets.bottom + spacing.sm,
-            left: insets.left + 96,
-            right: insets.right + 76,
+            left: insets.left + (narrow ? spacing.sm : 96),
+            right: insets.right + (narrow ? spacing.sm : 76),
             gap: compact ? 6 : spacing.sm,
           },
         ]}
         pointerEvents="box-none"
       >
         <OverlayChips />
-        <View style={styles.controls}>
+        <View style={[styles.controls, win.width < 400 && { gap: spacing.sm }]}>
           <RoundIcon
             icon="flashlight-outline"
             label={torch ? 'Flash off' : 'Flash on'}
@@ -474,10 +560,13 @@ function MatchColumn({
   bounds,
   onMore,
   compact,
+  tiny = false,
 }: {
   bounds: PanelBounds;
   onMore: () => void;
   compact: boolean;
+  /** Very short screens: the two score buttons side by side. */
+  tiny?: boolean;
 }) {
   const onAir = useOverlayStore((s) => scoreOnAir(s.groups));
   const matchPos = useLiveSettingsStore((s) => s.matchPos);
@@ -491,7 +580,20 @@ function MatchColumn({
     const items = [...s.groups.filter((g) => g.visible), ...s.groups].flatMap((g) => g.items);
     return items.find((o) => o.kind === 'scoreboard');
   });
-  const sbColors = sb?.kind === 'scoreboard' ? sb.colors : DEFAULT_SCOREBOARD_COLORS;
+  const sbColors =
+    sb?.kind !== 'scoreboard'
+      ? DEFAULT_SCOREBOARD_COLORS
+      : sb.style === 'otsv'
+        ? (() => {
+            const o = otsvSettings(sb);
+            return {
+              homeBg: o.homeColor,
+              homeText: '#FFFFFF',
+              awayBg: o.awayColor,
+              awayText: o.awayTextColor,
+            };
+          })()
+        : sb.colors;
   const now = useNow(match.clock.running ? 250 : null);
   const clock = formatClock(match.period, elapsedMs(match.clock, now), setup.halfLengthMin);
   if (!onAir) return null;
@@ -530,24 +632,26 @@ function MatchColumn({
       >
         <Ionicons name="megaphone" size={22} color="#000" />
       </Pressable>
-      <ScoreButton
-        side="home"
-        code={setup.home.code}
-        bg={sbColors.homeBg}
-        fg={sbColors.homeText}
-        score={match.homeScore}
-        onChange={match.changeScore}
-        compact={compact}
-      />
-      <ScoreButton
-        side="away"
-        code={setup.away.code}
-        bg={sbColors.awayBg}
-        fg={sbColors.awayText}
-        score={match.awayScore}
-        onChange={match.changeScore}
-        compact={compact}
-      />
+      <View style={tiny ? styles.scoreRow : { gap: compact ? spacing.sm : spacing.md }}>
+        <ScoreButton
+          side="home"
+          code={setup.home.code}
+          bg={sbColors.homeBg}
+          fg={sbColors.homeText}
+          score={match.homeScore}
+          onChange={match.changeScore}
+          compact={compact}
+        />
+        <ScoreButton
+          side="away"
+          code={setup.away.code}
+          bg={sbColors.awayBg}
+          fg={sbColors.awayText}
+          score={match.awayScore}
+          onChange={match.changeScore}
+          compact={compact}
+        />
+      </View>
     </DraggablePanel>
   );
 }
@@ -747,6 +851,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   topSide: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  scoreRow: { flexDirection: 'row', gap: spacing.sm },
+  topNarrow: { flexDirection: 'column', alignItems: 'stretch' },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   topCenter: { alignItems: 'center', gap: 6, flexShrink: 1 },
   camPill: {
     flexDirection: 'row',

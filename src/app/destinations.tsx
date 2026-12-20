@@ -262,6 +262,6 @@ const styles = StyleSheet.create({
   platform: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
   url: { color: colors.textMuted, fontSize: 13, fontFamily: 'monospace' },
   key: { color: colors.ok, fontSize: 13 },
-  actions: { flexDirection: 'row', gap: spacing.sm },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   serverChips: { flexDirection: 'row', gap: spacing.sm },
 });

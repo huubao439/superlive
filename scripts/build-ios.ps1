@@ -97,6 +97,9 @@ gh run download $runId -n $artifact -D $dist
 Assert-LastExit 'gh run download'
 if (-not (Test-Path $ipa)) { throw "Download finished but $ipa is missing." }
 
+# 5. The licensed scoreboard font is not in the repo: add the local copy to the IPA.
+& (Join-Path $PSScriptRoot 'add-board-font.ps1') $ipa
+
 Write-Host ''
 Write-Host "IPA ready: $ipa" -ForegroundColor Green
 Write-Host ''

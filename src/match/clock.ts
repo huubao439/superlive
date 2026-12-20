@@ -83,6 +83,9 @@ export type ClockDisplay = {
   extra: string | null;
 };
 
+/** A clock reading for design previews (pickers, thumbnails). */
+export const CLOCK_PREVIEW: ClockDisplay = { main: '25:04', extra: null };
+
 /**
  * TV-style clock. The first half counts 00:00→45:00 and the second 45:00→90:00 (for 45-minute
  * halves). Past the end of a half the main clock freezes at the half's end and stoppage time

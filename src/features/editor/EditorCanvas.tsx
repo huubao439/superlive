@@ -22,6 +22,8 @@ type Props = {
   orientation: Orientation;
   selected: string | null;
   onSelect: (id: string) => void;
+  /** Tap on empty canvas: drop the selection. */
+  onDeselect?: () => void;
   setLayout: (id: string, patch: Partial<LayerLayout>) => void;
   onToggleLock: (id: string) => void;
   /** Canvas size in screen points (the parent fits it to the available space). */
@@ -44,6 +46,7 @@ export function EditorCanvas({
   orientation,
   selected,
   onSelect,
+  onDeselect,
   setLayout,
   onToggleLock,
   width,
@@ -57,6 +60,13 @@ export function EditorCanvas({
 
   return (
     <View style={[styles.canvas, { width, height }]} testID="editor-canvas">
+      {/* Empty canvas under the layers: a tap there deselects. */}
+      <Pressable
+        onPress={onDeselect}
+        style={StyleSheet.absoluteFill}
+        accessibilityLabel="Deselect"
+        testID="editor-canvas-bg"
+      />
       <Grid
         cols={orientation === 'landscape' ? 16 : 9}
         rows={orientation === 'landscape' ? 9 : 16}

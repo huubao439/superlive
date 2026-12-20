@@ -8,6 +8,7 @@ import {
   type AdaptiveState,
 } from './policy';
 import type {
+  BoardState,
   DeviceStatusEvent,
   OverlayLayer,
   SuperliveEngineApi,
@@ -17,6 +18,7 @@ import type {
   VideoConfig,
 } from './SuperliveEngine.types';
 import { mockState, type MockNetwork } from './web/mockState';
+import { getBoard, keepBoards, renderBoardDataUri, syncBoard } from './web/otsvBoard';
 
 /** How long the fake RTMP handshake takes before the stream reports `live`. */
 const CONNECT_DELAY_MS = 900;
@@ -153,7 +155,26 @@ class SuperliveEngineModule
     this.installHooks();
     const shown = layers.filter((l) => l.visible).map((l) => l.id);
     mockState.log(`setOverlayLayers [${shown.join(', ')}]`);
+    for (const l of layers) if (l.board) this.feedBoard(l.id, l.board);
+    keepBoards(new Set(layers.filter((l) => l.board).map((l) => l.id)));
     mockState.set({ layers });
+  }
+
+  updateOverlayBoard(id: string, board: BoardState): void {
+    this.feedBoard(id, board);
+    const layers = mockState.get().layers.map((l) => (l.id === id ? { ...l, board } : l));
+    mockState.set({ layers });
+  }
+
+  async renderBoardImage(_id: string, board: BoardState, width: number): Promise<string> {
+    return renderBoardDataUri(board, width);
+  }
+
+  /** Feeds a board its new state and logs a GOAL animation when one starts. */
+  private feedBoard(id: string, board: BoardState): void {
+    const before = getBoard(id)?.goalSide ?? null;
+    const after = syncBoard(id, board).goalSide;
+    if (after && after !== before) mockState.log(`GOAL animation ${after} (${id})`);
   }
 
   updateOverlayImage(id: string, uri: string): void {

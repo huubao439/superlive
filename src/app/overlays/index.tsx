@@ -1,14 +1,23 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glass } from '../../components/Glass';
-import { Fab, kitStyles } from '../../components/kit';
+import { Fab, kitStyles, RedButton } from '../../components/kit';
 import { useOrientationLock } from '../../features/live/useOrientationLock';
 import { AddOverlaySheet } from '../../features/overlays/AddOverlaySheet';
 import { formatShort } from '../../features/platforms/components';
+import { confirm } from '../../lib/confirm';
 import { createGroup } from '../../overlay/defaults';
 import { layerRect, type Orientation } from '../../overlay/geometry';
 import type { Overlay, OverlayGroup } from '../../overlay/types';
@@ -20,7 +29,8 @@ import { colors, spacing } from '../../theme';
 /**
  * The overlay library: a row of cards (top first) with Show / Hide, Import and "+". Each card is
  * one overlay, a group of items that goes on air as one; "+" starts a new overlay with its first
- * item and opens the editor, where Add puts more items in it.
+ * item and opens the editor, where Add puts more items in it. Select picks several cards to delete
+ * at once.
  */
 export default function OverlaysScreen() {
   const overlays = useOverlayStore((s) => s.groups);
@@ -29,6 +39,11 @@ export default function OverlaysScreen() {
   useOrientationLock(orientation);
   const insets = useSafeAreaInsets();
   const [adding, setAdding] = useState(false);
+  // Select mode: the ids of the ticked cards (null = normal mode).
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const win = useWindowDimensions();
+  // Short screens (a phone held sideways) get a smaller header.
+  const tight = win.height < 500 || win.width < 520;
   // Top-most first, numbered like layers.
   const list = [...overlays].reverse();
 
@@ -43,37 +58,117 @@ export default function OverlaysScreen() {
   };
 
   const side = { paddingLeft: insets.left + spacing.xl, paddingRight: insets.right + spacing.xl };
+  const togglePick = (id: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const deletePicked = async () => {
+    if (!picked?.size) return;
+    const n = picked.size;
+    if (
+      await confirm(
+        n === 1 ? 'Delete 1 overlay?' : `Delete ${n} overlays?`,
+        'They are removed from the library with everything in them.',
+        'Delete',
+      )
+    ) {
+      useOverlayStore.getState().removeGroups([...picked]);
+      setPicked(null);
+    }
+  };
 
   return (
     <View style={styles.root}>
-      <View style={[styles.header, side, { paddingTop: insets.top + spacing.md }]}>
-        <Text style={styles.title} role="heading">
-          Overlay
+      <View
+        style={[
+          styles.header,
+          side,
+          { paddingTop: insets.top + (tight ? spacing.xs : spacing.md) },
+        ]}
+      >
+        <Text style={[styles.title, tight && styles.titleTight]} role="heading">
+          {picked ? `${picked.size} selected` : 'Overlay'}
         </Text>
-        <View style={styles.headerRight}>
-          <Pressable
-            onPress={() => setAdding(true)}
-            hitSlop={10}
-            accessibilityRole="button"
-            testID="overlays-import"
-          >
-            <Text style={styles.import}>Import</Text>
-          </Pressable>
+        <View style={[styles.headerRight, tight && { gap: spacing.lg }]}>
+          {picked ? (
+            <>
+              <Pressable
+                onPress={() =>
+                  setPicked(
+                    picked.size === overlays.length
+                      ? new Set()
+                      : new Set(overlays.map((g) => g.id)),
+                  )
+                }
+                hitSlop={10}
+                accessibilityRole="button"
+                testID="overlays-select-all"
+              >
+                <Text style={styles.import}>
+                  {picked.size === overlays.length ? 'Select none' : 'Select all'}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setPicked(null)}
+                hitSlop={10}
+                accessibilityRole="button"
+                testID="overlays-select-cancel"
+              >
+                <Text style={[styles.import, { fontWeight: '700' }]}>Cancel</Text>
+              </Pressable>
+            </>
+          ) : (
+            <>
+              <Pressable
+                onPress={() => setPicked(new Set())}
+                hitSlop={10}
+                accessibilityRole="button"
+                testID="overlays-select"
+              >
+                <Text style={styles.import}>Select</Text>
+              </Pressable>
+              {/* Same as "+"; dropped where the header has no room. */}
+              {win.width >= 400 ? (
+                <Pressable
+                  onPress={() => setAdding(true)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  testID="overlays-import"
+                >
+                  <Text style={styles.import}>Import</Text>
+                </Pressable>
+              ) : null}
+            </>
+          )}
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
             accessibilityRole="button"
             accessibilityLabel="Close"
             testID="overlays-close"
           >
-            <Glass interactive style={styles.close}>
-              <Ionicons name="close" size={34} color="#fff" />
+            <Glass interactive style={[styles.close, tight && styles.closeTight]}>
+              <Ionicons name="close" size={tight ? 26 : 34} color="#fff" />
             </Glass>
           </Pressable>
         </View>
       </View>
-      <Text style={[styles.note, side]}>
-        Showing the {orientation} layout. Each overlay can hold several items (scoreboards, images,
-        HTML...): tap it to add, move or resize them. Show puts the whole overlay on the stream.
+      <Text
+        style={[styles.note, side, tight && styles.noteTight]}
+        numberOfLines={tight ? 2 : undefined}
+      >
+        {picked
+          ? 'Tap overlays to select them, then Delete.'
+          : `Showing the ${orientation} layout. `}
+        {picked ? null : (
+          <>
+            {' '}
+            Each overlay can hold several items (scoreboards, images, HTML...): tap it to add, move
+            or resize them. Show puts the whole overlay on the stream.
+          </>
+        )}
       </Text>
 
       <ScrollView
@@ -86,14 +181,33 @@ export default function OverlaysScreen() {
         showsHorizontalScrollIndicator={false}
       >
         {list.map((o, i) => (
-          <OverlayCard key={o.id} overlay={o} number={i + 1} orientation={orientation} />
+          <OverlayCard
+            key={o.id}
+            overlay={o}
+            number={i + 1}
+            orientation={orientation}
+            width={tight ? 210 : 260}
+            picked={picked ? picked.has(o.id) : null}
+            onPick={togglePick}
+          />
         ))}
         {list.length === 0 ? (
           <Text style={kitStyles.muted}>No overlays yet. Tap + to add one.</Text>
         ) : null}
       </ScrollView>
 
-      <Fab round onPress={() => setAdding(true)} testID="overlays-add" />
+      {picked ? (
+        <View style={[styles.selectBar, side, { paddingBottom: insets.bottom + spacing.md }]}>
+          <RedButton
+            label={picked.size ? `Delete (${picked.size})` : 'Delete'}
+            onPress={() => void deletePicked()}
+            disabled={!picked.size}
+            testID="overlays-delete-selected"
+          />
+        </View>
+      ) : (
+        <Fab round onPress={() => setAdding(true)} testID="overlays-add" />
+      )}
 
       {adding ? (
         <AddOverlaySheet
@@ -109,34 +223,50 @@ function OverlayCard({
   overlay,
   number,
   orientation,
+  width,
+  picked,
+  onPick,
 }: {
   overlay: OverlayGroup;
   number: number;
   orientation: Orientation;
+  width: number;
+  /** Select mode: whether this card is ticked; null outside select mode. */
+  picked: boolean | null;
+  onPick: (id: string) => void;
 }) {
   const images = useOverlayImageStore((s) => s.images);
   const toggle = useOverlayStore((s) => s.toggleGroup);
   const portrait = orientation === 'portrait';
   const count = overlay.items.length;
   return (
-    <View style={[styles.card, portrait && { width: 200 }]}>
+    <View style={[styles.card, { width: portrait ? Math.min(200, width) : width }]}>
       <View style={styles.cardTop}>
-        <Pressable
-          onPress={() => toggle(overlay.id)}
-          accessibilityRole="button"
-          accessibilityState={{ selected: overlay.visible }}
-          accessibilityLabel={`${overlay.visible ? 'Hide' : 'Show'} ${overlay.name}`}
-          style={[styles.show, overlay.visible && styles.showOn]}
-          testID={`overlay-show-${overlay.name}`}
-        >
-          <Text style={[styles.showText, overlay.visible && { color: '#000' }]}>
-            {overlay.visible ? 'Hide' : 'Show'}
-          </Text>
-        </Pressable>
+        {picked !== null ? (
+          <View style={styles.showPlaceholder} />
+        ) : (
+          <Pressable
+            onPress={() => toggle(overlay.id)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: overlay.visible }}
+            accessibilityLabel={`${overlay.visible ? 'Hide' : 'Show'} ${overlay.name}`}
+            style={[styles.show, overlay.visible && styles.showOn]}
+            testID={`overlay-show-${overlay.name}`}
+          >
+            <Text style={[styles.showText, overlay.visible && { color: '#000' }]}>
+              {overlay.visible ? 'Hide' : 'Show'}
+            </Text>
+          </Pressable>
+        )}
       </View>
       <Pressable
-        onPress={() => router.push({ pathname: '/overlays/[id]', params: { id: overlay.id } })}
-        accessibilityLabel={`Edit ${overlay.name}`}
+        onPress={() =>
+          picked !== null
+            ? onPick(overlay.id)
+            : router.push({ pathname: '/overlays/[id]', params: { id: overlay.id } })
+        }
+        accessibilityLabel={picked !== null ? `Select ${overlay.name}` : `Edit ${overlay.name}`}
+        accessibilityState={picked !== null ? { checked: picked } : undefined}
         testID={`overlay-edit-${overlay.name}`}
         style={({ pressed }) => pressed && { opacity: 0.8 }}
       >
@@ -169,6 +299,14 @@ function OverlayCard({
               );
             })}
           <View style={styles.shade} />
+          {picked !== null ? (
+            <View
+              style={[styles.check, picked && styles.checkOn]}
+              testID={`overlay-pick-${overlay.name}`}
+            >
+              {picked ? <Ionicons name="checkmark" size={20} color="#000" /> : null}
+            </View>
+          ) : null}
           <Text style={styles.cardName} numberOfLines={1}>
             {overlay.name}
           </Text>
@@ -186,7 +324,26 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { color: colors.text, fontSize: 40, fontWeight: '800' },
+  title: { color: colors.text, fontSize: 40, fontWeight: '800', flexShrink: 1 },
+  titleTight: { fontSize: 28 },
+  closeTight: { width: 44, height: 44, borderRadius: 14 },
+  noteTight: { marginTop: spacing.xs, fontSize: 13 },
+  showPlaceholder: { height: 44 },
+  check: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    borderColor: '#fff',
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkOn: { backgroundColor: colors.teal, borderColor: colors.teal },
+  selectBar: { paddingTop: spacing.sm, alignItems: 'center' },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
   import: { color: colors.text, fontSize: 19 },
   close: {
@@ -198,7 +355,7 @@ const styles = StyleSheet.create({
   },
   note: { color: colors.textMuted, fontSize: 15, marginTop: spacing.lg },
   cards: { alignItems: 'center', gap: spacing.lg, paddingVertical: spacing.lg },
-  card: { width: 260, gap: 6 },
+  card: { gap: 6 },
   cardTop: { alignItems: 'flex-end', marginBottom: spacing.sm },
   show: {
     minWidth: 104,

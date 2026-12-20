@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
-import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { safePickImage } from '../../components/ImageRow';
 import { RedButton, type IconName } from '../../components/kit';
@@ -11,14 +11,20 @@ import {
   createOverlay,
   createScoreboard,
   createWeb,
+  DEFAULT_SCOREBOARD_COLORS,
   normalizeUrl,
 } from '../../overlay/defaults';
+import { engine } from '../../engine';
+import { CLOCK_PREVIEW } from '../../match/clock';
 import { HTML_TEMPLATES } from '../../overlay/html/templates';
+import { boardState, DEFAULT_OTSV, OTSV_SIZE } from '../../overlay/otsv';
+import { ScoreboardView } from '../../overlay/views/ScoreboardView';
+import { useMatchStore } from '../../store/matchStore';
 import type { HtmlOverlay, Overlay, ScoreboardStyle } from '../../overlay/types';
 import { colors, radius, spacing } from '../../theme';
 import { GlassSheet } from '../platforms/components';
 
-type View_ = 'menu' | 'templates' | 'html' | 'url';
+type View_ = 'menu' | 'scoreboards' | 'templates' | 'html' | 'url';
 
 /**
  * "Add overlay": a grid of what can go on the stream (image, ready-made templates, your own HTML,
@@ -74,13 +80,15 @@ export function AddOverlaySheet({
   };
 
   const title =
-    view === 'templates'
-      ? 'Templates'
-      : view === 'html'
-        ? 'Import HTML'
-        : view === 'url'
-          ? 'Embed URL'
-          : 'Add overlay';
+    view === 'scoreboards'
+      ? 'Scoreboard'
+      : view === 'templates'
+        ? 'Templates'
+        : view === 'html'
+          ? 'Import HTML'
+          : view === 'url'
+            ? 'Embed URL'
+            : 'Add overlay';
 
   return (
     <GlassSheet title={title} onClose={onClose} maxHeight="88%" testID="sheet-add">
@@ -125,7 +133,7 @@ export function AddOverlaySheet({
             icon="football-outline"
             color={colors.accent}
             label="Scoreboard"
-            onPress={() => onAdd(createScoreboard())}
+            onPress={() => setView('scoreboards')}
             testID="add-scoreboard"
           />
           <Tile
@@ -145,6 +153,23 @@ export function AddOverlaySheet({
         </View>
       ) : null}
 
+      {view === 'scoreboards' ? (
+        <>
+          <Text style={s.note}>Pick a design. You can change it later in Scoreboard Setting.</Text>
+          <View style={s.list}>
+            {SCOREBOARD_DESIGNS.map((d) => (
+              <ScoreboardChoice
+                key={d.style}
+                style={d.style}
+                title={d.title}
+                hint={d.hint}
+                onPress={() => onAdd(createScoreboard(d.title, d.style))}
+              />
+            ))}
+          </View>
+        </>
+      ) : null}
+
       {view === 'templates' ? (
         <>
           <Text style={s.group}>Scoreboards</Text>
@@ -155,7 +180,7 @@ export function AddOverlaySheet({
                 icon="football-outline"
                 title={d.title}
                 hint={d.hint}
-                onPress={() => onAdd({ ...createScoreboard(d.title), style: d.style })}
+                onPress={() => onAdd(createScoreboard(d.title, d.style))}
                 testID={`add-sb-${d.style}`}
               />
             ))}
@@ -240,7 +265,103 @@ const SCOREBOARD_DESIGNS: { style: ScoreboardStyle; title: string; hint: string 
   { style: 'classic', title: 'Classic scoreboard', hint: 'Team boxes, brand logo, clock tab' },
   { style: 'compact', title: 'Bar scoreboard', hint: 'One dark bar with team colours' },
   { style: 'centered', title: 'Wide scoreboard', hint: 'Full team names, centred' },
+  {
+    style: 'otsv',
+    title: 'OTSV scoreboard',
+    hint: 'OTSV logo, 5 s GOAL animation in the stream on every goal',
+  },
 ];
+
+const CHOICE_PREVIEW_W = 260;
+const STYLE_W: Record<ScoreboardStyle, number> = {
+  classic: 540,
+  compact: 640,
+  centered: 1000,
+  otsv: OTSV_SIZE.w,
+};
+
+/** A scoreboard design with a small preview of it, using the current teams and score. */
+function ScoreboardChoice({
+  style,
+  title,
+  hint,
+  onPress,
+}: {
+  style: ScoreboardStyle;
+  title: string;
+  hint: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      testID={`add-sb-${style}`}
+      style={({ pressed }) => [s.choice, pressed && { backgroundColor: 'rgba(255,255,255,0.14)' }]}
+    >
+      <View style={s.choicePreview}>
+        {style === 'otsv' ? <OtsvChoicePreview /> : <ViewChoicePreview style={style} />}
+      </View>
+      <View style={{ flex: 1, minWidth: 160 }}>
+        <Text style={s.itemTitle}>{title}</Text>
+        <Text style={s.itemHint} numberOfLines={2}>
+          {hint}
+        </Text>
+      </View>
+      <Ionicons name="add-circle-outline" size={24} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
+function ViewChoicePreview({ style }: { style: ScoreboardStyle }) {
+  const setup = useMatchStore((st) => st.setup);
+  const scale = CHOICE_PREVIEW_W / STYLE_W[style];
+  return (
+    <View style={{ width: CHOICE_PREVIEW_W, height: 120 * scale, overflow: 'hidden' }}>
+      <View style={{ width: STYLE_W[style], transform: [{ scale }], transformOrigin: 'top left' }}>
+        <ScoreboardView
+          config={{
+            ...setup,
+            tournament: '',
+            style,
+            colors: { ...DEFAULT_SCOREBOARD_COLORS },
+            brandLogoUri: null,
+          }}
+          homeScore={1}
+          awayScore={0}
+          period="1H"
+          clock={CLOCK_PREVIEW}
+          addedMin={0}
+        />
+      </View>
+    </View>
+  );
+}
+
+function OtsvChoicePreview() {
+  const setup = useMatchStore((st) => st.setup);
+  const [uri, setUri] = useState<string | null>(null);
+  const key = JSON.stringify(boardState(DEFAULT_OTSV, setup, 1, 0, CLOCK_PREVIEW.main));
+  useEffect(() => {
+    let live = true;
+    engine
+      .renderBoardImage('add-sheet-preview', JSON.parse(key), CHOICE_PREVIEW_W * 2)
+      .then((u) => {
+        if (live && u) setUri(u);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  const h = (CHOICE_PREVIEW_W * OTSV_SIZE.h) / OTSV_SIZE.w;
+  return uri ? (
+    <Image source={{ uri }} style={{ width: CHOICE_PREVIEW_W, height: h }} resizeMode="contain" />
+  ) : (
+    <View style={{ width: CHOICE_PREVIEW_W, height: h }} />
+  );
+}
 
 /** An imported file becomes a full-frame HTML overlay named after the file. */
 export function importedHtml(fileName: string, html: string): HtmlOverlay {
@@ -342,6 +463,23 @@ const s = StyleSheet.create({
   backText: { color: colors.text, fontSize: 15 },
   group: { color: 'rgba(255,255,255,0.7)', fontSize: 14, fontWeight: '700' },
   list: { gap: spacing.sm },
+  choice: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.md,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  choicePreview: {
+    width: CHOICE_PREVIEW_W,
+    minHeight: 52,
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    borderRadius: radius.sm,
+    overflow: 'hidden',
+  },
   item: {
     flexDirection: 'row',
     alignItems: 'center',

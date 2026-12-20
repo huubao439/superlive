@@ -1,5 +1,6 @@
 import { newId } from '../lib/id';
 import { HTML_TEMPLATES, type HtmlTemplate } from './html/templates';
+import { DEFAULT_OTSV } from './otsv';
 import type {
   BannerOverlay,
   HtmlOverlay,
@@ -10,6 +11,7 @@ import type {
   OverlayKind,
   ScoreboardColors,
   ScoreboardOverlay,
+  ScoreboardStyle,
   TickerOverlay,
   WebOverlay,
 } from './types';
@@ -41,13 +43,17 @@ const base = (name: string) => ({
   updatedAt: Date.now(),
 });
 
-export function createScoreboard(name = 'Scoreboard'): ScoreboardOverlay {
+export function createScoreboard(
+  name = 'Scoreboard',
+  style: ScoreboardStyle = 'classic',
+): ScoreboardOverlay {
   return {
     ...base(name),
     kind: 'scoreboard',
-    style: 'classic',
+    style,
     colors: { ...DEFAULT_SCOREBOARD_COLORS },
     brandLogoUri: null,
+    ...(style === 'otsv' ? { otsv: { ...DEFAULT_OTSV } } : null),
     layout: { x: 0.05, y: 0.05, scale: 1 },
   };
 }

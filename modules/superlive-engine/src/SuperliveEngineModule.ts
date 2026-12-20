@@ -23,6 +23,8 @@ declare class SuperliveEngineModule
   setBitrate: SuperliveEngineApi['setBitrate'];
   setOverlayLayers: SuperliveEngineApi['setOverlayLayers'];
   updateOverlayImage: SuperliveEngineApi['updateOverlayImage'];
+  updateOverlayBoard: SuperliveEngineApi['updateOverlayBoard'];
+  renderBoardImage: SuperliveEngineApi['renderBoardImage'];
 }
 
 // Loads the native module object through JSI. On web, Metro picks SuperliveEngineModule.web.ts instead.

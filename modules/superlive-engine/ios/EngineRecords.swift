@@ -31,4 +31,32 @@ struct OverlayLayerRecord: Record {
   @Field var visible: Bool = true
   @Field var zIndex: Int = 0
   @Field var scroll: ScrollRecord? = nil
+  @Field var board: BoardRecord? = nil
+}
+
+/// Mirrors `BoardState`: an engine-drawn scoreboard (OtsvBoard.swift).
+struct BoardRecord: Record {
+  @Field var design: String = "otsv"
+  @Field var home: Int = 0
+  @Field var away: Int = 0
+  @Field var homeName: String = "OTSV"
+  @Field var awayName: String = ""
+  @Field var homeColor: String = "#bb0e68"
+  @Field var awayColor: String = "#ef0107"
+  @Field var awayTextColor: String = "#ffffff"
+  @Field var clock: String = "00:00"
+  @Field var effects: Bool = true
+
+  var data: BoardStateData {
+    BoardStateData(
+      home: max(0, min(99, home)),
+      away: max(0, min(99, away)),
+      homeName: homeName,
+      awayName: awayName,
+      homeColor: BoardColor(hex: homeColor, fallback: 0xBB0E68),
+      awayColor: BoardColor(hex: awayColor, fallback: 0xEF0107),
+      awayTextColor: BoardColor(hex: awayTextColor, fallback: 0xFFFFFF),
+      clock: clock,
+      effects: effects)
+  }
 }

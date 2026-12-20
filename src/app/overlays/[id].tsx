@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassIcon, GlassPill, type IconName } from '../../components/kit';
@@ -24,7 +24,9 @@ import { useOverlayImageStore } from '../../store/overlayImageStore';
 import { useOverlayGroup, useOverlayStore } from '../../store/overlayStore';
 import { colors, spacing } from '../../theme';
 
-type Sheet = 'edit' | 'layers' | 'zoom' | 'position' | 'size' | 'add' | 'group' | null;
+type Sheet = 'edit' | 'layers' | 'pick' | 'zoom' | 'position' | 'size' | 'add' | 'group' | null;
+/** `item` param value for "nothing selected" (a tap on empty canvas). */
+const NONE = 'none';
 
 const TOP_BAR = 64;
 const TOOLBAR = 92;
@@ -47,6 +49,10 @@ export default function OverlayEditorScreen() {
   const orientation = useLiveSettingsStore((s) => s.orientation);
   useOrientationLock(orientation);
   const insets = useSafeAreaInsets();
+  const win = useWindowDimensions();
+  // A phone held sideways: slim bars so the canvas gets the room. Narrow: icon-only top buttons.
+  const tight = win.height < 500;
+  const narrow = win.width < 560;
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [sheet, setSheet] = useState<Sheet>(
     initialSheet === 'edit' ? 'edit' : initialSheet === 'add' ? 'add' : null,
@@ -62,23 +68,30 @@ export default function OverlayEditorScreen() {
   }
 
   const items = group.items;
-  // The selected item: the one in the URL, else the top-most.
-  const overlay = items.find((o) => o.id === itemParam) ?? items[items.length - 1];
+  // The selected item: the one in the URL, else the top-most (none after a tap on empty canvas).
+  const overlay =
+    itemParam === NONE
+      ? undefined
+      : (items.find((o) => o.id === itemParam) ?? items[items.length - 1]);
   const frame = FRAME[orientation];
   const aspect = frame.w / frame.h;
-  const pad = 28; // room for the lock badge and resize handle at the edges
+  const pad = tight ? 18 : 28; // room for the lock badge and resize handle at the edges
   const fitW = Math.max(0, Math.min(area.w - pad * 2, (area.h - pad * 2) * aspect));
   const canvasW = Math.floor(fitW);
   const canvasH = Math.floor(fitW / aspect);
   const close = () => (router.canGoBack() ? router.back() : router.replace('/overlays'));
-  const select = (next: string) => router.setParams({ item: next });
+  const select = (next: string | null) => router.setParams({ item: next ?? NONE });
+  const deselect = () => {
+    if (overlay) select(null);
+  };
 
   const topBar = (
     <View
       style={[
         styles.top,
+        tight && styles.topTight,
         {
-          paddingTop: insets.top + spacing.sm,
+          paddingTop: insets.top + (tight ? 4 : spacing.sm),
           paddingLeft: insets.left + spacing.lg,
           paddingRight: insets.right + spacing.lg,
         },
@@ -98,10 +111,17 @@ export default function OverlayEditorScreen() {
         <Ionicons name="pencil" size={14} color={colors.textMuted} />
       </Pressable>
       <View style={styles.topRight}>
-        <GlassPill label="Add" icon="add" onPress={() => setSheet('add')} testID="editor-add" />
+        <GlassPill
+          label="Add"
+          icon="add"
+          iconOnly={narrow}
+          onPress={() => setSheet('add')}
+          testID="editor-add"
+        />
         <GlassPill
           label="Layer"
           icon="layers-outline"
+          iconOnly={narrow}
           onPress={() => setSheet(sheet === 'layers' ? null : 'layers')}
           testID="editor-layers"
         />
@@ -115,6 +135,13 @@ export default function OverlayEditorScreen() {
       style={styles.area}
       onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
+      {/* Behind the canvas (a sibling, so taps on items never reach it): tap outside deselects. */}
+      <Pressable
+        onPress={deselect}
+        style={StyleSheet.absoluteFill}
+        accessibilityLabel="Deselect"
+        testID="editor-area-bg"
+      />
       {canvasW > 0 ? (
         <EditorCanvas
           overlays={items}
@@ -122,6 +149,7 @@ export default function OverlayEditorScreen() {
           orientation={orientation}
           selected={overlay?.id ?? null}
           onSelect={select}
+          onDeselect={deselect}
           setLayout={setLayout}
           onToggleLock={(lid) => {
             const o = items.find((x) => x.id === lid);
@@ -163,6 +191,17 @@ export default function OverlayEditorScreen() {
           }}
         />
       ) : null}
+      {sheet === 'layers' || sheet === 'pick' ? (
+        <GlassSheet title="Layers" onClose={() => setSheet(null)} testID="sheet-layers">
+          <LayerList
+            groupId={group.id}
+            selected={overlay?.id ?? null}
+            onSelect={select}
+            onDeleted={() => select(null)}
+            startPicking={sheet === 'pick'}
+          />
+        </GlassSheet>
+      ) : null}
     </>
   );
 
@@ -171,7 +210,13 @@ export default function OverlayEditorScreen() {
       <View style={styles.root}>
         {topBar}
         {canvas}
-        <View style={[styles.toolbarWrap, { paddingBottom: insets.bottom + spacing.xs }]}>
+        <View
+          style={[
+            styles.toolbarWrap,
+            tight && styles.toolbarTight,
+            { paddingBottom: insets.bottom + spacing.xs },
+          ]}
+        >
           <View
             style={[
               styles.toolbar,
@@ -179,10 +224,31 @@ export default function OverlayEditorScreen() {
               { paddingLeft: insets.left + spacing.lg, paddingRight: insets.right + spacing.lg },
             ]}
           >
-            <Tool icon="add-circle-outline" label="Add" onPress={() => setSheet('add')} />
-            <Tool icon="pencil" label="Rename" onPress={() => setSheet('group')} />
+            <Tool
+              icon="add-circle-outline"
+              label="Add"
+              onPress={() => setSheet('add')}
+              small={tight}
+            />
+            <Tool icon="pencil" label="Rename" onPress={() => setSheet('group')} small={tight} />
+            {items.length > 0 ? (
+              <Tool
+                icon="checkmark-circle-outline"
+                label="Select"
+                onPress={() => setSheet('pick')}
+                testID="tool-select"
+                small={tight}
+              />
+            ) : null}
             <View style={styles.sep} />
-            <Tool icon="checkmark" label="Done" onPress={close} done testID="editor-done" />
+            <Tool
+              icon="checkmark"
+              label="Done"
+              onPress={close}
+              done
+              testID="editor-done"
+              small={tight}
+            />
           </View>
         </View>
         {groupSheets}
@@ -216,7 +282,7 @@ export default function OverlayEditorScreen() {
       )
     ) {
       remove(overlay.id);
-      router.setParams({ item: undefined });
+      select(null);
     }
   };
 
@@ -319,7 +385,13 @@ export default function OverlayEditorScreen() {
       {canvas}
 
       {/* Toolbar */}
-      <View style={[styles.toolbarWrap, { paddingBottom: insets.bottom + spacing.xs }]}>
+      <View
+        style={[
+          styles.toolbarWrap,
+          tight && styles.toolbarTight,
+          { paddingBottom: insets.bottom + spacing.xs },
+        ]}
+      >
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -329,10 +401,24 @@ export default function OverlayEditorScreen() {
           ]}
         >
           {tools.map((t) => (
-            <Tool key={t.label} {...t} />
+            <Tool key={t.label} {...t} small={tight} />
           ))}
+          <Tool
+            icon="checkmark-circle-outline"
+            label="Select"
+            onPress={() => setSheet('pick')}
+            testID="tool-select"
+            small={tight}
+          />
           <View style={styles.sep} />
-          <Tool icon="checkmark" label="Done" onPress={close} done testID="editor-done" />
+          <Tool
+            icon="checkmark"
+            label="Done"
+            onPress={close}
+            done
+            testID="editor-done"
+            small={tight}
+          />
         </ScrollView>
       </View>
 
@@ -347,11 +433,6 @@ export default function OverlayEditorScreen() {
         </GlassSheet>
       ) : null}
       {groupSheets}
-      {sheet === 'layers' ? (
-        <GlassSheet title="Layers" onClose={() => setSheet(null)} testID="sheet-layers">
-          <LayerList groupId={group.id} selected={overlay.id} onSelect={select} />
-        </GlassSheet>
-      ) : null}
       {sheet === 'zoom' ? (
         <GlassSheet title="Zoom" onClose={() => setSheet(null)} maxHeight="40%">
           <ZoomFields overlay={overlay} />
@@ -445,6 +526,7 @@ function Tool({
   onPress,
   on,
   done,
+  small,
   testID,
 }: {
   icon: IconName;
@@ -452,6 +534,8 @@ function Tool({
   onPress: () => void;
   on?: boolean;
   done?: boolean;
+  /** Short screens: smaller icon and label. */
+  small?: boolean;
   testID?: string;
 }) {
   const color = done ? colors.teal : on ? colors.teal : '#fff';
@@ -462,10 +546,14 @@ function Tool({
       accessibilityLabel={label}
       accessibilityState={on !== undefined ? { selected: on } : undefined}
       testID={testID}
-      style={({ pressed }) => [styles.tool, pressed && { opacity: 0.55 }]}
+      style={({ pressed }) => [
+        styles.tool,
+        small && styles.toolSmall,
+        pressed && { opacity: 0.55 },
+      ]}
     >
-      <Ionicons name={icon} size={30} color={color} />
-      <Text style={[styles.toolLabel, { color }]} numberOfLines={1}>
+      <Ionicons name={icon} size={small ? 22 : 30} color={color} />
+      <Text style={[styles.toolLabel, small && styles.toolLabelSmall, { color }]} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -511,5 +599,9 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   toolLabel: { fontSize: 14 },
+  toolSmall: { gap: 2, paddingVertical: 4, paddingHorizontal: spacing.sm },
+  toolLabelSmall: { fontSize: 11 },
+  topTight: { minHeight: 48 },
+  toolbarTight: { minHeight: 56 },
   sep: { width: 1, height: 40, backgroundColor: '#3A3A3C', marginHorizontal: spacing.sm },
 });

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
+import { engine } from '../engine';
 import { useNow } from '../hooks/useNow';
 import { elapsedMs, formatClock, type ClockDisplay, type Period } from '../match/clock';
 import { useMatchStore } from '../store/matchStore';
@@ -8,7 +9,8 @@ import { useOverlayImageStore } from '../store/overlayImageStore';
 import { allItems, useOverlayStore } from '../store/overlayStore';
 import { HtmlRendererHost } from './html/HtmlRendererHost';
 import { fillTemplate, matchVars, overlayDocument, type MatchVars } from './html/variables';
-import type { MatchSetup, Overlay, ScoreboardColors, ScoreboardStyle } from './types';
+import { boardState, OTSV_SIZE, otsvSettings } from './otsv';
+import type { MatchSetup, OtsvSettings, Overlay, ScoreboardColors, ScoreboardStyle } from './types';
 import { useHtmlCapture } from './useHtmlCapture';
 import { useLayerCapture } from './useLayerCapture';
 import { WebPageCapture } from './web/WebPageCapture';
@@ -119,6 +121,8 @@ function ViewOverlay({
 }) {
   switch (overlay.kind) {
     case 'scoreboard':
+      if (overlay.style === 'otsv')
+        return <BoardSlot id={overlay.id} settings={otsvSettings(overlay)} live={live} />;
       return (
         <ScoreboardSlot
           id={overlay.id}
@@ -203,6 +207,52 @@ function ScoreboardSlot({
       )}
     </Slot>
   );
+}
+
+/**
+ * OTSV board: its live state goes to the engine (which draws it every frame, GOAL animation
+ * included); a PNG of it at rest is kept for the editor and thumbnails.
+ */
+function BoardSlot({ id, settings, live }: { id: string; settings: OtsvSettings; live: Live }) {
+  const { homeName, homeColor, awayColor, awayTextColor, effects } = settings;
+  const board = useMemo(
+    () =>
+      boardState(
+        { homeName, homeColor, awayColor, awayTextColor, effects },
+        live.setup,
+        live.homeScore,
+        live.awayScore,
+        live.clock.main,
+      ),
+    [
+      homeName,
+      homeColor,
+      awayColor,
+      awayTextColor,
+      effects,
+      live.setup,
+      live.homeScore,
+      live.awayScore,
+      live.clock.main,
+    ],
+  );
+  const seq = useRef(0);
+  useEffect(() => {
+    useOverlayImageStore.getState().setBoard(id, board);
+    const mine = ++seq.current;
+    engine
+      .renderBoardImage(id, board, OTSV_SIZE.w)
+      .then((uri) => {
+        if (uri && mine === seq.current)
+          useOverlayImageStore.getState().setImage(id, { uri, ...OTSV_SIZE });
+      })
+      .catch((e: unknown) =>
+        useOverlayImageStore
+          .getState()
+          .setError(id, `Scoreboard preview failed: ${e instanceof Error ? e.message : String(e)}`),
+      );
+  }, [id, board]);
+  return null;
 }
 
 function ImageSlot(props: {

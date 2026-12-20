@@ -1,25 +1,31 @@
-import type { OverlayLayer } from '../engine';
+import type { BoardState, OverlayLayer } from '../engine';
 import { layerRect, type Orientation, type Size } from './geometry';
 import { usedVariables } from './html/variables';
+import { isOtsv, OTSV_SIZE, sameBoard } from './otsv';
 import type { OverlayGroup } from './types';
 
 export type LayerImage = { uri: string } & Size;
 /** Latest captured PNG per overlay item id. */
 export type LayerImages = Record<string, LayerImage | undefined>;
+/** Live state of engine-drawn scoreboards per item id. */
+export type LayerBoards = Record<string, BoardState | undefined>;
 
 /**
  * Converts the overlay library + captured PNGs into the engine's layer list (bottom to top): one
  * layer per item, on air only while both its overlay (group) and the item itself are shown.
+ * An OTSV scoreboard carries its live state (`board`): the engine draws it, GOAL animation and all.
  */
 export function buildOverlayLayers(
   groups: OverlayGroup[],
   images: LayerImages,
   orientation: Orientation,
+  boards: LayerBoards = {},
 ): OverlayLayer[] {
   const layers: OverlayLayer[] = [];
   groups.forEach((g) =>
     g.items.forEach((o) => {
-      const img = images[o.id];
+      const board = isOtsv(o) ? boards[o.id] : undefined;
+      const img = board ? { uri: images[o.id]?.uri ?? '', ...OTSV_SIZE } : images[o.id];
       if (!img) return;
       const rect = layerRect(o.layout, img, orientation);
       const layer: OverlayLayer = {
@@ -30,6 +36,7 @@ export function buildOverlayLayers(
         zIndex: layers.length + 1,
       };
       if (o.kind === 'ticker') layer.scroll = { speed: o.speed };
+      if (board) layer.board = board;
       layers.push(layer);
     }),
   );
@@ -37,16 +44,24 @@ export function buildOverlayLayers(
 }
 
 export type LayerDiff =
-  { kind: 'none' } | { kind: 'images'; updates: { id: string; uri: string }[] } | { kind: 'full' };
+  | { kind: 'none' }
+  | {
+      kind: 'fast';
+      images: { id: string; uri: string }[];
+      boards: { id: string; board: BoardState }[];
+    }
+  | { kind: 'full' };
 
 /**
- * Decides how to push a new layer list to the engine. If only images changed (e.g. the
- * scoreboard clock ticked) the fast path `updateOverlayImage` is used; any change in geometry,
- * visibility, order or the set of layers needs a full `setOverlayLayers`.
+ * Decides how to push a new layer list to the engine. If only images or board states changed
+ * (e.g. the clock ticked, a goal) the fast paths `updateOverlayImage` / `updateOverlayBoard` are
+ * used; any change in geometry, visibility, order or the set of layers needs a full
+ * `setOverlayLayers`. A board layer's picture is only for the editor, so it never goes to the engine.
  */
 export function diffLayers(prev: OverlayLayer[], next: OverlayLayer[]): LayerDiff {
   if (prev.length !== next.length) return { kind: 'full' };
-  const updates: { id: string; uri: string }[] = [];
+  const images: { id: string; uri: string }[] = [];
+  const boards: { id: string; board: BoardState }[] = [];
   for (let i = 0; i < next.length; i++) {
     const a = prev[i];
     const b = next[i];
@@ -59,13 +74,16 @@ export function diffLayers(prev: OverlayLayer[], next: OverlayLayer[]): LayerDif
       a.h !== b.h ||
       a.visible !== b.visible ||
       a.zIndex !== b.zIndex ||
-      a.scroll?.speed !== b.scroll?.speed
+      a.scroll?.speed !== b.scroll?.speed ||
+      !a.board !== !b.board
     ) {
       return { kind: 'full' };
     }
-    if (a.uri !== b.uri) updates.push({ id: b.id, uri: b.uri });
+    if (b.board) {
+      if (!sameBoard(a.board, b.board)) boards.push({ id: b.id, board: b.board });
+    } else if (a.uri !== b.uri) images.push({ id: b.id, uri: b.uri });
   }
-  return updates.length ? { kind: 'images', updates } : { kind: 'none' };
+  return images.length || boards.length ? { kind: 'fast', images, boards } : { kind: 'none' };
 }
 
 const SCORE_VARIABLES = new Set(['homeScore', 'awayScore', 'clock', 'extraTime', 'period']);

@@ -1,5 +1,13 @@
-import { createBanner, createGroup, createHtml, createScoreboard, createTicker } from '../defaults';
+import {
+  createBanner,
+  createGroup,
+  createHtml,
+  createScoreboard,
+  createTicker,
+  DEFAULT_SETUP,
+} from '../defaults';
 import { buildOverlayLayers, diffLayers, scoreOnAir, type LayerImages } from '../layers';
+import { boardState, DEFAULT_OTSV, OTSV_SIZE } from '../otsv';
 import type { Overlay } from '../types';
 
 /** Old-style flat list: each item in its own overlay, on air when the item says visible. */
@@ -47,8 +55,9 @@ describe('overlay layers', () => {
     const a = build(lib, { [scoreboard.id]: img('sb1'), [ticker.id]: img('t') });
     const b = build(lib, { [scoreboard.id]: img('sb2'), [ticker.id]: img('t') });
     expect(diffLayers(a, b)).toEqual({
-      kind: 'images',
-      updates: [{ id: scoreboard.id, uri: 'sb2' }],
+      kind: 'fast',
+      images: [{ id: scoreboard.id, uri: 'sb2' }],
+      boards: [],
     });
     expect(diffLayers(a, a)).toEqual({ kind: 'none' });
   });
@@ -106,5 +115,49 @@ describe('scoreOnAir', () => {
     );
     expect(scoreOnAir([{ ...createGroup('B', [banner, plain]), visible: true }])).toBe(false);
     expect(scoreOnAir([{ ...createGroup('C', [banner, html]), visible: true }])).toBe(true);
+  });
+
+  it('gives an OTSV scoreboard its live board state and a fixed 1504:298 box', () => {
+    const otsv = { ...createScoreboard('OTSV', 'otsv'), visible: true };
+    const board = boardState(DEFAULT_OTSV, DEFAULT_SETUP, 1, 0, '12:34');
+    const groups = [{ ...createGroup('G', [otsv]), visible: true }];
+    // No picture yet: the engine can still draw the board.
+    const [layer] = buildOverlayLayers(groups, {}, 'landscape', { [otsv.id]: board });
+    expect(layer?.board).toMatchObject({ home: 1, away: 0, awayName: 'DEC', clock: '12:34' });
+    expect(layer!.w / layer!.h).toBeCloseTo(((OTSV_SIZE.w / 1920) * 1080) / OTSV_SIZE.h, 3);
+    // A classic scoreboard ignores a stale board state.
+    const classic = { ...otsv, style: 'classic' as const };
+    const [plain] = buildOverlayLayers(
+      [{ ...createGroup('G', [classic]), visible: true }],
+      { [otsv.id]: img('c') },
+      'landscape',
+      { [otsv.id]: board },
+    );
+    expect(plain?.board).toBeUndefined();
+  });
+
+  it('sends a goal or clock tick on a board as a fast board update, never its picture', () => {
+    const otsv = { ...createScoreboard('OTSV', 'otsv'), visible: true };
+    const groups = [{ ...createGroup('G', [otsv]), visible: true }];
+    const b0 = boardState(DEFAULT_OTSV, DEFAULT_SETUP, 0, 0, '00:00');
+    const b1 = { ...b0, home: 1 };
+    const a = buildOverlayLayers(groups, { [otsv.id]: img('p1') }, 'landscape', { [otsv.id]: b0 });
+    const pictureOnly = buildOverlayLayers(groups, { [otsv.id]: img('p2') }, 'landscape', {
+      [otsv.id]: b0,
+    });
+    expect(diffLayers(a, pictureOnly)).toEqual({ kind: 'none' });
+    const goal = buildOverlayLayers(groups, { [otsv.id]: img('p2') }, 'landscape', {
+      [otsv.id]: b1,
+    });
+    expect(diffLayers(a, goal)).toEqual({
+      kind: 'fast',
+      images: [],
+      boards: [{ id: otsv.id, board: b1 }],
+    });
+  });
+
+  it('counts an OTSV board as score on air', () => {
+    const otsv = { ...createScoreboard('OTSV', 'otsv'), visible: true };
+    expect(scoreOnAir([{ ...createGroup('G', [otsv]), visible: true }])).toBe(true);
   });
 });

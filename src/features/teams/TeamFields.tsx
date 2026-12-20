@@ -25,7 +25,8 @@ export function TeamFields({ side, team }: { side: Side; team: Team }) {
             testID={`team-${side}-name`}
           />
         </View>
-        <View style={{ flex: 1 }}>
+        {/* Room for 5 letters (e.g. STB2) on any phone width. */}
+        <View style={{ flex: 1, minWidth: 96 }}>
           <Field
             label="Code"
             value={team.code}

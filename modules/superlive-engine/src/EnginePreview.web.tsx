@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import type { EnginePreviewProps, OverlayLayer } from './SuperliveEngine.types';
 import { mockState } from './web/mockState';
+import { getBoard } from './web/otsvBoard';
 import { drawTestPattern } from './web/testPattern';
 
 /**
@@ -100,7 +101,12 @@ export default function EnginePreview({ style, showLog }: EnginePreviewProps) {
           drawTestPattern(ctx, W, H, t);
         }
         const layers = [...st.layers].filter((l) => l.visible).sort((a, b) => a.zIndex - b.zIndex);
-        for (const layer of layers) drawLayer(ctx, imageFor(layer.uri), layer, W, H, t);
+        for (const layer of layers) {
+          // Engine-drawn scoreboards are rendered here every frame (GOAL animation included).
+          const board = layer.board ? getBoard(layer.id) : undefined;
+          if (board) board.draw(ctx, layer.x * W, layer.y * H, layer.w * W, t);
+          else drawLayer(ctx, imageFor(layer.uri), layer, W, H, t);
+        }
         if (st.brb) drawBeRightBack(ctx, W, H);
       }
       raf = requestAnimationFrame(frame);

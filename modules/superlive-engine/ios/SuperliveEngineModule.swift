@@ -69,11 +69,13 @@ public class SuperliveEngineModule: Module {
       let data = layers.map { layer in
         OverlayLayerData(
           id: layer.id,
-          image: OverlayImageLoader.load(layer.uri),
+          // An engine-drawn board needs no picture.
+          image: layer.board == nil ? OverlayImageLoader.load(layer.uri) : nil,
           x: CGFloat(layer.x), y: CGFloat(layer.y), w: CGFloat(layer.w), h: CGFloat(layer.h),
           visible: layer.visible,
           zIndex: layer.zIndex,
-          scrollSpeed: layer.scroll.map { CGFloat($0.speed) }
+          scrollSpeed: layer.scroll.map { CGFloat($0.speed) },
+          board: layer.board?.data
         )
       }
       Task { @MainActor in StreamEngine.shared.setOverlayLayers(data) }
@@ -82,6 +84,15 @@ public class SuperliveEngineModule: Module {
     Function("updateOverlayImage") { (id: String, uri: String) in
       let image = OverlayImageLoader.load(uri)
       Task { @MainActor in StreamEngine.shared.updateOverlayImage(id: id, image: image) }
+    }
+
+    Function("updateOverlayBoard") { (id: String, board: BoardRecord) in
+      let state = board.data
+      Task { @MainActor in StreamEngine.shared.updateOverlayBoard(id: id, state: state) }
+    }
+
+    AsyncFunction("renderBoardImage") { (id: String, board: BoardRecord, width: Double) throws -> String in
+      try BoardImageFiles.render(id: id, state: board.data, width: CGFloat(width))
     }
 
     View(EnginePreviewView.self) {}

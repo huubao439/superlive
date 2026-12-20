@@ -15,6 +15,8 @@ struct OverlayLayerData: Sendable {
   let visible: Bool
   let zIndex: Int
   let scrollSpeed: CGFloat?
+  /// Engine-drawn scoreboard (OtsvBoard.swift); `image` is ignored when set.
+  var board: BoardStateData? = nil
 }
 
 enum OverlayImageLoader {
@@ -143,6 +145,11 @@ final class OverlayCompositor {
       objects[id] = nil
     }
     for layer in newLayers {
+      // A scoreboard switched between a picture and an engine-drawn board needs a new object.
+      if let existing = objects[layer.id], (existing is BoardScreenObject) != (layer.board != nil) {
+        screen.removeChild(existing)
+        objects[layer.id] = nil
+      }
       let object = objects[layer.id] ?? makeObject(for: layer)
       configure(object, with: layer)
       objects[layer.id] = object
@@ -157,7 +164,7 @@ final class OverlayCompositor {
       let old = layers[index]
       layers[index] = OverlayLayerData(
         id: old.id, image: image, x: old.x, y: old.y, w: old.w, h: old.h,
-        visible: old.visible, zIndex: old.zIndex, scrollSpeed: old.scrollSpeed)
+        visible: old.visible, zIndex: old.zIndex, scrollSpeed: old.scrollSpeed, board: old.board)
     }
     switch objects[id] {
     case let ticker as TickerScreenObject: ticker.tile = image
@@ -166,10 +173,21 @@ final class OverlayCompositor {
     }
   }
 
+  /// Fast path for an engine-drawn scoreboard: new score / names / clock (may start a GOAL).
+  func updateBoard(id: String, state: BoardStateData) {
+    if let index = layers.firstIndex(where: { $0.id == id }) {
+      layers[index].board = state
+    }
+    (objects[id] as? BoardScreenObject)?.update(state)
+  }
+
   // MARK: Private
 
   private func makeObject(for layer: OverlayLayerData) -> ScreenObject {
-    layer.scrollSpeed != nil
+    if let board = layer.board {
+      return BoardScreenObject(id: "superlive.\(layer.id)", state: board)
+    }
+    return layer.scrollSpeed != nil
       ? TickerScreenObject(id: "superlive.\(layer.id)")
       : ImageScreenObject(id: "superlive.\(layer.id)")
   }
@@ -183,7 +201,9 @@ final class OverlayCompositor {
     object.size = CGSize(width: layer.w * frameSize.width, height: layer.h * frameSize.height)
     // HaishinKit treats a zero size as "fill the parent": never let an empty layer cover the frame.
     object.isVisible = layer.visible && layer.w > 0 && layer.h > 0
-    if let ticker = object as? TickerScreenObject {
+    if let board = object as? BoardScreenObject, let state = layer.board {
+      board.update(state)
+    } else if let ticker = object as? TickerScreenObject {
       ticker.speed = layer.scrollSpeed ?? 0.08
       ticker.tile = layer.image
     } else if let picture = object as? ImageScreenObject {
@@ -225,9 +245,13 @@ final class OverlayCompositor {
 // runtime isolation check).
 extension OverlayCompositor: @preconcurrency ScreenDelegate {
   func screen(_ screen: Screen, willLayout time: CMTime) {
-    // Re-render scrolling tickers every frame.
-    for case let ticker as TickerScreenObject in objects.values where ticker.isVisible {
-      ticker.invalidateLayout()
+    // Re-render scrolling tickers every frame, and scoreboards while they animate.
+    for object in objects.values where object.isVisible {
+      if object is TickerScreenObject {
+        object.invalidateLayout()
+      } else if let board = object as? BoardScreenObject, board.isAnimating {
+        board.invalidateLayout()
+      }
     }
   }
 }

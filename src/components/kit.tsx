@@ -416,24 +416,34 @@ export function GlassPill({
   icon,
   onPress,
   strong,
+  iconOnly,
   testID,
 }: {
   label: string;
   icon?: IconName;
   onPress: () => void;
   strong?: boolean;
+  /** Narrow screens: just the icon (the label stays as the accessibility label). */
+  iconOnly?: boolean;
   testID?: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={label}
       testID={testID}
       style={({ pressed }) => pressed && { opacity: 0.75 }}
     >
-      <Glass interactive tint={strong ? 'rgba(255,255,255,0.85)' : undefined} style={styles.pill}>
+      <Glass
+        interactive
+        tint={strong ? 'rgba(255,255,255,0.85)' : undefined}
+        style={[styles.pill, iconOnly && icon ? { paddingHorizontal: 12 } : null]}
+      >
         {icon ? <Ionicons name={icon} size={20} color={strong ? '#000' : '#fff'} /> : null}
-        <Text style={[styles.pillText, strong && { color: '#000' }]}>{label}</Text>
+        {iconOnly && icon ? null : (
+          <Text style={[styles.pillText, strong && { color: '#000' }]}>{label}</Text>
+        )}
       </Glass>
     </Pressable>
   );
