@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { GlassIcon, Page, ScreenHeader, kitStyles } from '../components/kit';
 import { engine } from '../engine';
@@ -13,6 +13,9 @@ import { useYouTubeStore } from '../store/youtubeStore';
 import { colors, radius, spacing } from '../theme';
 
 /** Start: choose where to go live. Overlays and teams are one tap away. */
+/** Horizontal lockup (assets/logo-horizontal.png, 568 x 120 at @3x). */
+const LOGO = require('../../assets/logo-horizontal.png');
+
 export default function HomeScreen() {
   const greeting = useEngineStore((s) => s.greeting);
   const greetingError = useEngineStore((s) => s.greetingError);
@@ -45,6 +48,15 @@ export default function HomeScreen() {
       header={
         <ScreenHeader
           back={false}
+          leading={
+            <Image
+              source={LOGO}
+              style={styles.logo}
+              resizeMode="contain"
+              accessibilityLabel="SuperLive"
+              testID="home-logo"
+            />
+          }
           title="Live Stream"
           right={
             <GlassIcon
@@ -197,6 +209,7 @@ function Tile({
 }
 
 const styles = StyleSheet.create({
+  logo: { height: 34, width: (34 * 568) / 120 },
   liveCard: {
     flexDirection: 'row',
     alignItems: 'center',

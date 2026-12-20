@@ -28,7 +28,10 @@ export function ScreenHeader({
   onBack,
   right,
   large = true,
+  leading,
 }: {
+  /** Shown at the left of the bar on a screen without Back (e.g. the logo); the title moves below. */
+  leading?: ReactNode;
   title?: string;
   centered?: boolean;
   back?: boolean;
@@ -41,7 +44,9 @@ export function ScreenHeader({
   return (
     <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
       <View style={styles.headerBar}>
-        {!back && !centered && title ? (
+        {!back && leading ? (
+          leading
+        ) : !back && !centered && title ? (
           <Text style={styles.largeTitle} numberOfLines={1} role="heading">
             {title}
           </Text>
@@ -65,7 +70,7 @@ export function ScreenHeader({
         ) : null}
         <View style={styles.headerRight}>{right}</View>
       </View>
-      {back && !centered && title ? (
+      {(back || leading) && !centered && title ? (
         <Text style={large ? styles.largeTitle : styles.title} numberOfLines={2} role="heading">
           {title}
         </Text>
