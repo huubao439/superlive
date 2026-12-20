@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import {
+  Alert,
   Pressable,
   ScrollView,
   Share,
@@ -28,6 +29,7 @@ import { isStreamActive, useEngineStore } from '../store/engineStore';
 import { useLiveSettingsStore } from '../store/liveSettingsStore';
 import { useLiveTargetStore, type LiveTarget } from '../store/liveTargetStore';
 import { useMatchStore, type Side } from '../store/matchStore';
+import { useOverlayImageStore } from '../store/overlayImageStore';
 import { useOverlayStore } from '../store/overlayStore';
 import { QUALITY_PRESETS } from '../stream/quality';
 import { bitrateWarning, deviceWarnings, type Warning } from '../stream/reliability';
@@ -410,6 +412,7 @@ function Chip({ text, icon, testID }: { text: string; icon?: IconName; testID?: 
 function OverlayChips() {
   const overlays = useOverlayStore((s) => s.overlays);
   const toggle = useOverlayStore((s) => s.toggle);
+  const errors = useOverlayImageStore((s) => s.errors);
   if (overlays.length === 0) return null;
   return (
     <ScrollView
@@ -422,9 +425,14 @@ function OverlayChips() {
         <Pressable
           key={o.id}
           onPress={() => toggle(o.id)}
+          onLongPress={() => {
+            const err = errors[o.id];
+            if (err) Alert.alert(o.name, err);
+          }}
           accessibilityRole="switch"
           accessibilityState={{ checked: o.visible }}
           accessibilityLabel={`${o.visible ? 'Hide' : 'Show'} ${o.name}`}
+          accessibilityHint={errors[o.id]}
           testID={`live-chip-${o.name}`}
           style={({ pressed }) => [
             styles.ovChip,
@@ -433,6 +441,7 @@ function OverlayChips() {
           ]}
         >
           <Text style={[styles.ovChipText, o.visible && { color: '#fff' }]} numberOfLines={1}>
+            {errors[o.id] ? '⚠ ' : ''}
             {o.name.toUpperCase()}
           </Text>
         </Pressable>

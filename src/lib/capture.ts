@@ -29,10 +29,21 @@ export async function captureLayer(
     height: height / ratio,
     useRenderInContext: true,
   });
-  return { uri, w: width, h: height };
+  return { uri: toFileUri(uri), w: width, h: height };
 }
 
-/** Deletes a previous capture's temp file. */
+const FILE_PREFIX = 'file://';
+
+/**
+ * view-shot's iOS "tmpfile" result is a bare path (/var/.../tmp/ReactNative/x.png), not a URL.
+ * The engine contract wants file:// URIs: Swift's URL(string:) on a bare path is not a file URL,
+ * so the PNG silently failed to load and every non-HTML overlay went on air as an empty layer.
+ */
+export function toFileUri(path: string): string {
+  return path.startsWith('/') ? FILE_PREFIX + encodeURI(path) : path;
+}
+
+/** Deletes a previous capture's temp file (view-shot only accepts its own bare temp path). */
 export function releaseLayerCapture(uri: string): void {
-  if (uri.startsWith('file:')) releaseCapture(uri);
+  if (uri.startsWith(FILE_PREFIX)) releaseCapture(decodeURI(uri.slice(FILE_PREFIX.length)));
 }

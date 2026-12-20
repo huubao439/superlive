@@ -20,16 +20,25 @@ struct OverlayLayerData: Sendable {
 enum OverlayImageLoader {
   /// Decodes a file:// or data: URI into memory right away. view-shot deletes the previous PNG
   /// after handing us a new one, so the image must not be read lazily from disk later.
+  /// A bare path (/var/...) is accepted too: URL(string:) would make it a scheme-less URL that
+  /// Data(contentsOf:) cannot read, which once left every captured overlay silently empty.
   static func load(_ uri: String) -> CIImage? {
-    guard let url = URL(string: uri) else { return nil }
     let data: Data?
-    if url.scheme == "data" {
+    if uri.hasPrefix("data:") {
       guard let range = uri.range(of: "base64,") else { return nil }
       data = Data(base64Encoded: String(uri[range.upperBound...]))
-    } else {
+    } else if uri.hasPrefix("/") {
+      data = try? Data(contentsOf: URL(fileURLWithPath: uri))
+    } else if let url = URL(string: uri), url.isFileURL {
       data = try? Data(contentsOf: url)
+    } else {
+      NSLog("[SuperLive] overlay image URI not understood: %@", String(uri.prefix(80)))
+      return nil
     }
-    guard let data, let image = CIImage(data: data) else { return nil }
+    guard let data, let image = CIImage(data: data) else {
+      NSLog("[SuperLive] overlay image could not be decoded: %@", String(uri.prefix(80)))
+      return nil
+    }
     return image
   }
 }

@@ -32,6 +32,10 @@ async function captureNow(id: string, st: CaptureState): Promise<void> {
     if (prev && prev !== res.uri) releaseLayerCapture(prev);
   } catch (e) {
     console.warn(`[overlay] capture of ${id} failed`, e);
+    // Shown on the live screen's overlay chip, so a failure on the phone is not silent.
+    useOverlayImageStore
+      .getState()
+      .setError(id, `Capture failed: ${e instanceof Error ? e.message : String(e)}`);
   } finally {
     st.busy = false;
     if (st.pending) {
