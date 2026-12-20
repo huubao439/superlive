@@ -9,17 +9,22 @@ import { Fab, kitStyles } from '../../components/kit';
 import { useOrientationLock } from '../../features/live/useOrientationLock';
 import { AddOverlaySheet } from '../../features/overlays/AddOverlaySheet';
 import { formatShort } from '../../features/platforms/components';
-import { estimatedSize, layerRect, type Orientation } from '../../overlay/geometry';
-import type { Overlay } from '../../overlay/types';
+import { createGroup } from '../../overlay/defaults';
+import { layerRect, type Orientation } from '../../overlay/geometry';
+import type { Overlay, OverlayGroup } from '../../overlay/types';
 import { useLiveSettingsStore } from '../../store/liveSettingsStore';
 import { useOverlayImageStore } from '../../store/overlayImageStore';
 import { useOverlayStore } from '../../store/overlayStore';
 import { colors, spacing } from '../../theme';
 
-/** The overlay library: a row of cards (top layer first) with Show / Hide, Import and "+". */
+/**
+ * The overlay library: a row of cards (top first) with Show / Hide, Import and "+". Each card is
+ * one overlay, a group of items that goes on air as one; "+" starts a new overlay with its first
+ * item and opens the editor, where Add puts more items in it.
+ */
 export default function OverlaysScreen() {
-  const overlays = useOverlayStore((s) => s.overlays);
-  const add = useOverlayStore((s) => s.add);
+  const overlays = useOverlayStore((s) => s.groups);
+  const addGroup = useOverlayStore((s) => s.addGroup);
   const orientation = useLiveSettingsStore((s) => s.orientation);
   useOrientationLock(orientation);
   const insets = useSafeAreaInsets();
@@ -28,11 +33,12 @@ export default function OverlaysScreen() {
   const list = [...overlays].reverse();
 
   const addAndEdit = (o: Overlay, openEdit?: boolean) => {
-    add(o);
+    const group = createGroup(o.name, [{ ...o, visible: true }]);
+    addGroup(group);
     setAdding(false);
     router.push({
       pathname: '/overlays/[id]',
-      params: openEdit ? { id: o.id, sheet: 'edit' } : { id: o.id },
+      params: openEdit ? { id: group.id, item: o.id, sheet: 'edit' } : { id: group.id, item: o.id },
     });
   };
 
@@ -66,8 +72,8 @@ export default function OverlaysScreen() {
         </View>
       </View>
       <Text style={[styles.note, side]}>
-        Showing the {orientation} layout. Tap an overlay to move, resize or edit it; Show puts it on
-        the stream. The stream orientation is set in Stream setup.
+        Showing the {orientation} layout. Each overlay can hold several items (scoreboards, images,
+        HTML...): tap it to add, move or resize them. Show puts the whole overlay on the stream.
       </Text>
 
       <ScrollView
@@ -104,14 +110,14 @@ function OverlayCard({
   number,
   orientation,
 }: {
-  overlay: Overlay;
+  overlay: OverlayGroup;
   number: number;
   orientation: Orientation;
 }) {
-  const image = useOverlayImageStore((s) => s.images[overlay.id]);
-  const toggle = useOverlayStore((s) => s.toggle);
-  const rect = layerRect(overlay.layout, image ?? estimatedSize(overlay), orientation);
+  const images = useOverlayImageStore((s) => s.images);
+  const toggle = useOverlayStore((s) => s.toggleGroup);
   const portrait = orientation === 'portrait';
+  const count = overlay.items.length;
   return (
     <View style={[styles.card, portrait && { width: 200 }]}>
       <View style={styles.cardTop}>
@@ -141,25 +147,35 @@ function OverlayCard({
             overlay.visible && styles.frameOn,
           ]}
         >
-          {image ? (
-            <Image
-              source={{ uri: image.uri }}
-              resizeMode="stretch"
-              style={{
-                position: 'absolute',
-                left: `${rect.x * 100}%`,
-                top: `${rect.y * 100}%`,
-                width: `${Math.min(rect.w, 1) * 100}%`,
-                height: `${Math.min(rect.h, 1) * 100}%`,
-              }}
-            />
-          ) : null}
+          {overlay.items
+            .filter((o) => o.visible)
+            .map((o) => {
+              const image = images[o.id];
+              if (!image) return null;
+              const rect = layerRect(o.layout, image, orientation);
+              return (
+                <Image
+                  key={o.id}
+                  source={{ uri: image.uri }}
+                  resizeMode="stretch"
+                  style={{
+                    position: 'absolute',
+                    left: `${rect.x * 100}%`,
+                    top: `${rect.y * 100}%`,
+                    width: `${Math.min(rect.w, 1) * 100}%`,
+                    height: `${Math.min(rect.h, 1) * 100}%`,
+                  }}
+                />
+              );
+            })}
           <View style={styles.shade} />
           <Text style={styles.cardName} numberOfLines={1}>
             {overlay.name}
           </Text>
         </View>
-        <Text style={styles.cardDate}>{formatShort(overlay.updatedAt)}</Text>
+        <Text style={styles.cardDate}>
+          {formatShort(overlay.updatedAt)} · {count} {count === 1 ? 'item' : 'items'}
+        </Text>
         <Text style={styles.cardNum}>#{number}</Text>
       </Pressable>
     </View>

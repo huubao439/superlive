@@ -17,7 +17,7 @@ const chevron = <Ionicons name="chevron-forward" size={20} color={colors.textMut
 
 /** Settings: overlays, teams, saved stream keys and signed-in accounts. */
 export default function SettingsScreen() {
-  const overlays = useOverlayStore((s) => s.overlays);
+  const overlays = useOverlayStore((s) => s.groups);
   const setup = useMatchStore((s) => s.setup);
   const keys = useDestinationStore((s) => s.destinations.length);
   const yt = useYouTubeStore((s) => s.account);

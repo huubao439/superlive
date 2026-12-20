@@ -72,7 +72,7 @@ export default function LiveScreen() {
   const device = useEngineStore((s) => s.device);
   const sentBytes = useEngineStore((s) => s.sentBytes);
   const target = useLiveTargetStore((s) => s.target);
-  const overlays = useOverlayStore((s) => s.overlays);
+  const overlays = useOverlayStore((s) => s.groups);
   const [panel, setPanel] = useState<Panel>(null);
   const [muted, setMuted] = useState(false);
   const [torch, setTorch] = useState(false);
@@ -408,10 +408,13 @@ function Chip({ text, icon, testID }: { text: string; icon?: IconName; testID?: 
   );
 }
 
-/** Small buttons named after each overlay: tap to put it on air (red) or take it off. */
+/**
+ * One small button per overlay: tap to put the whole overlay (all its items) on air (red) or take
+ * it off. ⚠ marks an overlay with an item that failed to capture; long-press shows why.
+ */
 function OverlayChips() {
-  const overlays = useOverlayStore((s) => s.overlays);
-  const toggle = useOverlayStore((s) => s.toggle);
+  const overlays = useOverlayStore((s) => s.groups);
+  const toggle = useOverlayStore((s) => s.toggleGroup);
   const errors = useOverlayImageStore((s) => s.errors);
   if (overlays.length === 0) return null;
   return (
@@ -421,31 +424,37 @@ function OverlayChips() {
       contentContainerStyle={styles.ovChips}
       style={styles.ovChipsScroll}
     >
-      {[...overlays].reverse().map((o) => (
-        <Pressable
-          key={o.id}
-          onPress={() => toggle(o.id)}
-          onLongPress={() => {
-            const err = errors[o.id];
-            if (err) Alert.alert(o.name, err);
-          }}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: o.visible }}
-          accessibilityLabel={`${o.visible ? 'Hide' : 'Show'} ${o.name}`}
-          accessibilityHint={errors[o.id]}
-          testID={`live-chip-${o.name}`}
-          style={({ pressed }) => [
-            styles.ovChip,
-            o.visible && styles.ovChipOn,
-            pressed && { opacity: 0.7 },
-          ]}
-        >
-          <Text style={[styles.ovChipText, o.visible && { color: '#fff' }]} numberOfLines={1}>
-            {errors[o.id] ? '⚠ ' : ''}
-            {o.name.toUpperCase()}
-          </Text>
-        </Pressable>
-      ))}
+      {[...overlays].reverse().map((o) => {
+        const problems = o.items.flatMap((it) => {
+          const err = errors[it.id];
+          return err ? [`${it.name}: ${err}`] : [];
+        });
+        const problem = problems.length ? problems.join('\n') : undefined;
+        return (
+          <Pressable
+            key={o.id}
+            onPress={() => toggle(o.id)}
+            onLongPress={() => {
+              if (problem) Alert.alert(o.name, problem);
+            }}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: o.visible }}
+            accessibilityLabel={`${o.visible ? 'Hide' : 'Show'} ${o.name}`}
+            accessibilityHint={problem}
+            testID={`live-chip-${o.name}`}
+            style={({ pressed }) => [
+              styles.ovChip,
+              o.visible && styles.ovChipOn,
+              pressed && { opacity: 0.7 },
+            ]}
+          >
+            <Text style={[styles.ovChipText, o.visible && { color: '#fff' }]} numberOfLines={1}>
+              {problem ? '⚠ ' : ''}
+              {o.name.toUpperCase()}
+            </Text>
+          </Pressable>
+        );
+      })}
     </ScrollView>
   );
 }
@@ -467,7 +476,11 @@ function MatchColumn({
   const setup = useMatchStore((s) => s.setup);
   const match = useMatchStore();
   // The live score buttons wear the scoreboard's team colours.
-  const sb = useOverlayStore((s) => s.overlays.find((o) => o.kind === 'scoreboard'));
+  // An on-air overlay's scoreboard wins over one in a hidden overlay.
+  const sb = useOverlayStore((s) => {
+    const items = [...s.groups.filter((g) => g.visible), ...s.groups].flatMap((g) => g.items);
+    return items.find((o) => o.kind === 'scoreboard');
+  });
   const sbColors = sb?.kind === 'scoreboard' ? sb.colors : DEFAULT_SCOREBOARD_COLORS;
   const now = useNow(match.clock.running ? 250 : null);
   const clock = formatClock(match.period, elapsedMs(match.clock, now), setup.halfLengthMin);
@@ -569,8 +582,8 @@ function ScoreButton({
 }
 
 function OverlayToggles() {
-  const overlays = useOverlayStore((s) => s.overlays);
-  const setVisible = useOverlayStore((s) => s.setVisible);
+  const overlays = useOverlayStore((s) => s.groups);
+  const setVisible = useOverlayStore((s) => s.setGroupVisible);
   const hideAll = useOverlayStore((s) => s.hideAll);
   return (
     <>

@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassIcon, GlassPill, type IconName } from '../../components/kit';
+import { Button, Field } from '../../components/ui';
 import { EditorCanvas } from '../../features/editor/EditorCanvas';
 import {
   HtmlSizeFields,
@@ -20,32 +21,38 @@ import { confirm } from '../../lib/confirm';
 import { estimatedSize, FRAME, layerRect } from '../../overlay/geometry';
 import { useLiveSettingsStore } from '../../store/liveSettingsStore';
 import { useOverlayImageStore } from '../../store/overlayImageStore';
-import { useOverlay, useOverlayStore } from '../../store/overlayStore';
+import { useOverlayGroup, useOverlayStore } from '../../store/overlayStore';
 import { colors, spacing } from '../../theme';
 
-type Sheet = 'edit' | 'layers' | 'zoom' | 'position' | 'size' | 'add' | null;
+type Sheet = 'edit' | 'layers' | 'zoom' | 'position' | 'size' | 'add' | 'group' | null;
 
 const TOP_BAR = 64;
 const TOOLBAR = 92;
 
 /**
- * Full-screen overlay editor: the frame as a grid canvas, the selected overlay framed in a
- * colour-wheel border with a lock badge and a resize handle, and a toolbar along the bottom.
- * Changes are saved as you go; Save / Done just close the editor.
+ * Full-screen editor for one overlay (a group of items shown live as one): the frame as a grid
+ * canvas with every item of the overlay, the selected item framed with a lock badge and a resize
+ * handle, and a toolbar for that item along the bottom. Add puts a new item into this overlay;
+ * tap the title to rename or delete the whole overlay. Changes are saved as you go.
  */
 export default function OverlayEditorScreen() {
-  const { id, sheet: initialSheet } = useLocalSearchParams<{ id: string; sheet?: string }>();
-  const overlay = useOverlay(id);
-  const overlays = useOverlayStore((s) => s.overlays);
-  const { setLayout, update, setVisible, remove, duplicate, add } = useOverlayStore.getState();
+  const {
+    id,
+    item: itemParam,
+    sheet: initialSheet,
+  } = useLocalSearchParams<{ id: string; item?: string; sheet?: string }>();
+  const group = useOverlayGroup(id);
+  const { setLayout, update, setVisible, remove, duplicate, addItem } = useOverlayStore.getState();
   const images = useOverlayImageStore((s) => s.images);
   const orientation = useLiveSettingsStore((s) => s.orientation);
   useOrientationLock(orientation);
   const insets = useSafeAreaInsets();
   const [area, setArea] = useState({ w: 0, h: 0 });
-  const [sheet, setSheet] = useState<Sheet>(initialSheet === 'edit' ? 'edit' : null);
+  const [sheet, setSheet] = useState<Sheet>(
+    initialSheet === 'edit' ? 'edit' : initialSheet === 'add' ? 'add' : null,
+  );
 
-  if (!overlay) {
+  if (!group) {
     return (
       <View style={[styles.root, styles.center]}>
         <Text style={styles.missing}>This overlay no longer exists.</Text>
@@ -54,20 +61,139 @@ export default function OverlayEditorScreen() {
     );
   }
 
-  const image = images[overlay.id];
-  const rect = layerRect(overlay.layout, image ?? estimatedSize(overlay), orientation);
+  const items = group.items;
+  // The selected item: the one in the URL, else the top-most.
+  const overlay = items.find((o) => o.id === itemParam) ?? items[items.length - 1];
   const frame = FRAME[orientation];
-  const pxW = Math.round(rect.w * frame.w);
-  const pxH = Math.round(rect.h * frame.h);
   const aspect = frame.w / frame.h;
   const pad = 28; // room for the lock badge and resize handle at the edges
   const fitW = Math.max(0, Math.min(area.w - pad * 2, (area.h - pad * 2) * aspect));
   const canvasW = Math.floor(fitW);
   const canvasH = Math.floor(fitW / aspect);
   const close = () => (router.canGoBack() ? router.back() : router.replace('/overlays'));
-  const select = (next: string) => {
-    if (next !== overlay.id) router.setParams({ id: next });
-  };
+  const select = (next: string) => router.setParams({ item: next });
+
+  const topBar = (
+    <View
+      style={[
+        styles.top,
+        {
+          paddingTop: insets.top + spacing.sm,
+          paddingLeft: insets.left + spacing.lg,
+          paddingRight: insets.right + spacing.lg,
+        },
+      ]}
+    >
+      <GlassIcon icon="close" label="Close editor" onPress={close} testID="editor-close" />
+      <Pressable
+        onPress={() => setSheet('group')}
+        accessibilityRole="button"
+        accessibilityLabel={`Rename or delete ${group.name}`}
+        style={styles.titleBtn}
+        testID="editor-title"
+      >
+        <Text style={styles.title} numberOfLines={1}>
+          {group.name}
+        </Text>
+        <Ionicons name="pencil" size={14} color={colors.textMuted} />
+      </Pressable>
+      <View style={styles.topRight}>
+        <GlassPill label="Add" icon="add" onPress={() => setSheet('add')} testID="editor-add" />
+        <GlassPill
+          label="Layer"
+          icon="layers-outline"
+          onPress={() => setSheet(sheet === 'layers' ? null : 'layers')}
+          testID="editor-layers"
+        />
+        <GlassPill label="Save" strong onPress={close} testID="editor-save" />
+      </View>
+    </View>
+  );
+
+  const canvas = (
+    <View
+      style={styles.area}
+      onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+    >
+      {canvasW > 0 ? (
+        <EditorCanvas
+          overlays={items}
+          images={images}
+          orientation={orientation}
+          selected={overlay?.id ?? null}
+          onSelect={select}
+          setLayout={setLayout}
+          onToggleLock={(lid) => {
+            const o = items.find((x) => x.id === lid);
+            if (o) update(lid, { locked: !o.locked });
+          }}
+          width={canvasW}
+          height={canvasH}
+        />
+      ) : null}
+      {items.length === 0 ? (
+        <Text style={styles.empty} pointerEvents="none">
+          This overlay is empty. Tap Add to put a scoreboard, image, HTML, banner or ticker in it.
+          Everything in it goes on air together.
+        </Text>
+      ) : null}
+    </View>
+  );
+
+  const groupSheets = (
+    <>
+      {sheet === 'group' ? (
+        <GlassSheet
+          title="Overlay"
+          onClose={() => setSheet(null)}
+          maxHeight="60%"
+          testID="sheet-group"
+        >
+          <GroupFields groupId={group.id} name={group.name} onDeleted={close} />
+        </GlassSheet>
+      ) : null}
+      {sheet === 'add' ? (
+        <AddOverlaySheet
+          onClose={() => setSheet(null)}
+          onAdd={(o, opts) => {
+            // Into this overlay, so several things are laid out and shown together.
+            addItem(group.id, { ...o, visible: true });
+            setSheet(opts?.openEdit ? 'edit' : null);
+            select(o.id);
+          }}
+        />
+      ) : null}
+    </>
+  );
+
+  if (!overlay) {
+    return (
+      <View style={styles.root}>
+        {topBar}
+        {canvas}
+        <View style={[styles.toolbarWrap, { paddingBottom: insets.bottom + spacing.xs }]}>
+          <View
+            style={[
+              styles.toolbar,
+              styles.toolbarRow,
+              { paddingLeft: insets.left + spacing.lg, paddingRight: insets.right + spacing.lg },
+            ]}
+          >
+            <Tool icon="add-circle-outline" label="Add" onPress={() => setSheet('add')} />
+            <Tool icon="pencil" label="Rename" onPress={() => setSheet('group')} />
+            <View style={styles.sep} />
+            <Tool icon="checkmark" label="Done" onPress={close} done testID="editor-done" />
+          </View>
+        </View>
+        {groupSheets}
+      </View>
+    );
+  }
+
+  const image = images[overlay.id];
+  const rect = layerRect(overlay.layout, image ?? estimatedSize(overlay), orientation);
+  const pxW = Math.round(rect.w * frame.w);
+  const pxH = Math.round(rect.h * frame.h);
 
   const fullScreen = () => {
     const natural = image ?? estimatedSize(overlay);
@@ -83,10 +209,14 @@ export default function OverlayEditorScreen() {
 
   const onDelete = async () => {
     if (
-      await confirm('Delete overlay?', `"${overlay.name}" is removed from the library.`, 'Delete')
+      await confirm(
+        'Delete item?',
+        `"${overlay.name}" is removed from the overlay "${group.name}".`,
+        'Delete',
+      )
     ) {
       remove(overlay.id);
-      close();
+      router.setParams({ item: undefined });
     }
   };
 
@@ -176,7 +306,7 @@ export default function OverlayEditorScreen() {
             label: 'Duplicate',
             onPress: () => {
               const copy = duplicate(overlay.id);
-              if (copy) router.setParams({ id: copy });
+              if (copy) select(copy);
             },
             testID: 'tool-duplicate',
           },
@@ -185,55 +315,8 @@ export default function OverlayEditorScreen() {
 
   return (
     <View style={styles.root}>
-      {/* Top bar */}
-      <View
-        style={[
-          styles.top,
-          {
-            paddingTop: insets.top + spacing.sm,
-            paddingLeft: insets.left + spacing.lg,
-            paddingRight: insets.right + spacing.lg,
-          },
-        ]}
-      >
-        <GlassIcon icon="close" label="Close editor" onPress={close} testID="editor-close" />
-        <Text style={styles.title} numberOfLines={1}>
-          {overlay.name}
-        </Text>
-        <View style={styles.topRight}>
-          <GlassPill label="Add" icon="add" onPress={() => setSheet('add')} testID="editor-add" />
-          <GlassPill
-            label="Layer"
-            icon="layers-outline"
-            onPress={() => setSheet(sheet === 'layers' ? null : 'layers')}
-            testID="editor-layers"
-          />
-          <GlassPill label="Save" strong onPress={close} testID="editor-save" />
-        </View>
-      </View>
-
-      {/* Canvas */}
-      <View
-        style={styles.area}
-        onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
-      >
-        {canvasW > 0 ? (
-          <EditorCanvas
-            overlays={overlays}
-            images={images}
-            orientation={orientation}
-            selected={overlay.id}
-            onSelect={select}
-            setLayout={setLayout}
-            onToggleLock={(lid) => {
-              const o = useOverlayStore.getState().overlays.find((x) => x.id === lid);
-              if (o) update(lid, { locked: !o.locked });
-            }}
-            width={canvasW}
-            height={canvasH}
-          />
-        ) : null}
-      </View>
+      {topBar}
+      {canvas}
 
       {/* Toolbar */}
       <View style={[styles.toolbarWrap, { paddingBottom: insets.bottom + spacing.xs }]}>
@@ -263,20 +346,10 @@ export default function OverlayEditorScreen() {
           <OverlayContentFields overlay={overlay} />
         </GlassSheet>
       ) : null}
-      {sheet === 'add' ? (
-        <AddOverlaySheet
-          onClose={() => setSheet(null)}
-          onAdd={(o, opts) => {
-            // Added on top of this canvas, so several things can be laid out together.
-            add({ ...o, visible: true });
-            setSheet(opts?.openEdit ? 'edit' : null);
-            router.setParams({ id: o.id });
-          }}
-        />
-      ) : null}
+      {groupSheets}
       {sheet === 'layers' ? (
         <GlassSheet title="Layers" onClose={() => setSheet(null)} testID="sheet-layers">
-          <LayerList selected={overlay.id} onSelect={select} />
+          <LayerList groupId={group.id} selected={overlay.id} onSelect={select} />
         </GlassSheet>
       ) : null}
       {sheet === 'zoom' ? (
@@ -300,6 +373,68 @@ export default function OverlayEditorScreen() {
           <ZoomFields overlay={overlay} />
         </GlassSheet>
       ) : null}
+    </View>
+  );
+}
+
+/** The title's sheet: rename the overlay, copy it, or delete it with everything in it. */
+function GroupFields({
+  groupId,
+  name,
+  onDeleted,
+}: {
+  groupId: string;
+  name: string;
+  onDeleted: () => void;
+}) {
+  const { renameGroup, duplicateGroup, removeGroup } = useOverlayStore.getState();
+  const [draft, setDraft] = useState(name);
+  const commit = () => {
+    const t = draft.trim();
+    if (t && t !== name) renameGroup(groupId, t);
+    else setDraft(name);
+  };
+  return (
+    <View style={{ gap: spacing.md }}>
+      <Field
+        label="Name (shown on the live screen button)"
+        value={draft}
+        onChangeText={setDraft}
+        onBlur={commit}
+        onSubmitEditing={commit}
+        returnKeyType="done"
+        maxLength={40}
+        testID="group-name"
+      />
+      <View style={styles.groupActions}>
+        <Button
+          label="Duplicate overlay"
+          size="sm"
+          onPress={() => {
+            const copy = duplicateGroup(groupId);
+            if (copy) router.setParams({ id: copy, item: undefined });
+          }}
+          testID="group-duplicate"
+        />
+        <Button
+          label="Delete overlay"
+          size="sm"
+          variant="danger"
+          onPress={async () => {
+            if (
+              await confirm(
+                'Delete overlay?',
+                `"${name}" and everything in it are removed from the library.`,
+                'Delete',
+              )
+            ) {
+              removeGroup(groupId);
+              onDeleted();
+            }
+          }}
+          testID="group-delete"
+        />
+      </View>
     </View>
   );
 }
@@ -347,7 +482,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
   },
-  title: { flex: 1, color: colors.textMuted, fontSize: 15, textAlign: 'center' },
+  titleBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  title: { flexShrink: 1, color: colors.textMuted, fontSize: 15, textAlign: 'center' },
+  empty: {
+    position: 'absolute',
+    maxWidth: 420,
+    color: colors.textMuted,
+    fontSize: 15,
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg,
+  },
+  toolbarRow: { flexDirection: 'row' },
+  groupActions: { flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' },
   topRight: { flexDirection: 'row', gap: spacing.md },
   area: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   toolbarWrap: { minHeight: TOOLBAR },

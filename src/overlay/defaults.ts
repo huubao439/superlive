@@ -6,6 +6,7 @@ import type {
   ImageOverlay,
   MatchSetup,
   Overlay,
+  OverlayGroup,
   OverlayKind,
   ScoreboardColors,
   ScoreboardOverlay,
@@ -35,7 +36,7 @@ export const DEFAULT_SCOREBOARD_COLORS: ScoreboardColors = {
 const base = (name: string) => ({
   id: newId(),
   name,
-  visible: false,
+  visible: true, // items show inside their overlay; the overlay itself starts off air
   locked: false,
   updatedAt: Date.now(),
 });
@@ -145,11 +146,20 @@ export function createOverlay(kind: Exclude<OverlayKind, 'image' | 'html' | 'web
   }
 }
 
+/** A new overlay (group) holding the given items; off air until shown. */
+export function createGroup(name: string, items: Overlay[] = []): OverlayGroup {
+  return { id: newId(), name, visible: false, items, updatedAt: Date.now() };
+}
+
 /** First-run library: a visible scoreboard plus a few hidden examples to switch on live. */
-export function createDefaultLibrary(): Overlay[] {
-  const scoreboard = { ...createScoreboard(), visible: true };
+export function createDefaultLibrary(): OverlayGroup[] {
   const bug = createHtml(HTML_TEMPLATES.find((t) => t.id === 'score-bug'));
   bug.name = 'Score bug (HTML)';
   bug.layout = { x: 0.63, y: 0.05, scale: 1 };
-  return [createBanner(), createTicker(), bug, scoreboard];
+  return [
+    createGroup('Lower third banner', [createBanner()]),
+    createGroup('Ticker', [createTicker()]),
+    createGroup('Score bug (HTML)', [bug]),
+    { ...createGroup('Scoreboard', [createScoreboard()]), visible: true },
+  ];
 }

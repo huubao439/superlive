@@ -1,32 +1,37 @@
 import type { OverlayLayer } from '../engine';
 import { layerRect, type Orientation, type Size } from './geometry';
-import type { Overlay } from './types';
+import type { OverlayGroup } from './types';
 
 export type LayerImage = { uri: string } & Size;
-/** Latest captured PNG per overlay id. */
+/** Latest captured PNG per overlay item id. */
 export type LayerImages = Record<string, LayerImage | undefined>;
 
-/** Converts the overlay library + captured PNGs into the engine's layer list (bottom to top). */
+/**
+ * Converts the overlay library + captured PNGs into the engine's layer list (bottom to top): one
+ * layer per item, on air only while both its overlay (group) and the item itself are shown.
+ */
 export function buildOverlayLayers(
-  overlays: Overlay[],
+  groups: OverlayGroup[],
   images: LayerImages,
   orientation: Orientation,
 ): OverlayLayer[] {
   const layers: OverlayLayer[] = [];
-  overlays.forEach((o, index) => {
-    const img = images[o.id];
-    if (!img) return;
-    const rect = layerRect(o.layout, img, orientation);
-    const layer: OverlayLayer = {
-      id: o.id,
-      uri: img.uri,
-      ...rect,
-      visible: o.visible,
-      zIndex: index + 1,
-    };
-    if (o.kind === 'ticker') layer.scroll = { speed: o.speed };
-    layers.push(layer);
-  });
+  groups.forEach((g) =>
+    g.items.forEach((o) => {
+      const img = images[o.id];
+      if (!img) return;
+      const rect = layerRect(o.layout, img, orientation);
+      const layer: OverlayLayer = {
+        id: o.id,
+        uri: img.uri,
+        ...rect,
+        visible: g.visible && o.visible,
+        zIndex: layers.length + 1,
+      };
+      if (o.kind === 'ticker') layer.scroll = { speed: o.speed };
+      layers.push(layer);
+    }),
+  );
   return layers;
 }
 

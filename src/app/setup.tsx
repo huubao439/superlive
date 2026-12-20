@@ -36,7 +36,7 @@ export default function SetupScreen() {
   const target = useLiveTargetStore((s) => s.target);
   const { quality, fps, orientation, source, setOrientation, setSource } = useLiveSettingsStore();
   const [sheet, setSheet] = useState<VideoSheet>(null);
-  const overlays = useOverlayStore((s) => s.overlays);
+  const overlays = useOverlayStore((s) => s.groups);
   const setup = useMatchStore((s) => s.setup);
 
   if (!target) {

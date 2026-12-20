@@ -1,6 +1,8 @@
 /**
- * Overlay library data model. The library is an ordered list (bottom to top) persisted by
- * overlayStore; each overlay is shown or hidden live from the Live screen.
+ * Overlay library data model. The library is an ordered list of OverlayGroups (bottom to top)
+ * persisted by overlayStore. What the app calls an "overlay" is a group: several items
+ * (scoreboards, images, HTML, banners...) laid out together and shown or hidden live as one.
+ * In code, `Overlay` is one item.
  */
 
 export type Team = {
@@ -63,9 +65,10 @@ export const KIND_LABELS: Record<OverlayKind, string> = {
 };
 
 type OverlayBase = {
+  /** Unique across the whole library (captures and engine layers are keyed by it). */
   id: string;
   name: string;
-  /** Shown on the stream right now. */
+  /** Part of its overlay's output ("Show" in the editor). On air only while the group is too. */
   visible: boolean;
   /** Locked overlays can't be dragged in the editor. */
   locked: boolean;
@@ -132,8 +135,23 @@ export type TickerOverlay = OverlayBase & {
   speed: number;
 };
 
+/** One item of an overlay. */
 export type Overlay =
   ScoreboardOverlay | HtmlOverlay | WebOverlay | ImageOverlay | BannerOverlay | TickerOverlay;
+
+/**
+ * What the app calls an "overlay": a named set of items laid out together on one canvas and put
+ * on air or taken off as one (one button on the Live screen).
+ */
+export type OverlayGroup = {
+  id: string;
+  name: string;
+  /** On the stream right now. */
+  visible: boolean;
+  /** Bottom to top. */
+  items: Overlay[];
+  updatedAt: number;
+};
 
 /** Fields an editor may change (not the id or kind). */
 export type OverlayPatch = Partial<

@@ -21,7 +21,7 @@ export default function HomeScreen() {
   const fbOpen = useFacebookStore((s) => s.current);
   const ytLast = useYouTubeStore((s) => s.last);
   const fbLast = useFacebookStore((s) => s.last);
-  const overlays = useOverlayStore((s) => s.overlays);
+  const overlays = useOverlayStore((s) => s.groups);
   const setup = useMatchStore((s) => s.setup);
   const live = isStreamActive(status.status);
   const open = ytOpen ?? fbOpen;

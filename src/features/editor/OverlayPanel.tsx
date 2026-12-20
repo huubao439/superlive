@@ -421,15 +421,22 @@ export function HtmlSizeFields({ overlay }: { overlay: HtmlOverlay | WebOverlay 
   );
 }
 
-/** The "Layer" sheet: every overlay, top first; tap to edit, eye to show/hide, arrows to reorder. */
+const NO_ITEMS: Overlay[] = [];
+
+/** The "Layer" sheet: this overlay's items, top first; tap to edit, eye to show/hide, arrows to reorder. */
 export function LayerList({
+  groupId,
   selected,
   onSelect,
 }: {
+  groupId: string;
   selected: string;
   onSelect: (id: string) => void;
 }) {
-  const overlays = useOverlayStore((s) => s.overlays);
+  // The items of this overlay only (its own stack).
+  const overlays = useOverlayStore(
+    (s) => s.groups.find((g) => g.id === groupId)?.items ?? NO_ITEMS,
+  );
   const { setVisible, move } = useOverlayStore.getState();
   const images = useOverlayImageStore((s) => s.images);
   const list = [...overlays].reverse();

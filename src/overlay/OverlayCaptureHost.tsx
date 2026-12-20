@@ -4,7 +4,7 @@ import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import { useNow } from '../hooks/useNow';
 import { elapsedMs, formatClock, type ClockDisplay, type Period } from '../match/clock';
 import { useMatchStore } from '../store/matchStore';
-import { useOverlayStore } from '../store/overlayStore';
+import { allItems, useOverlayStore } from '../store/overlayStore';
 import { HtmlRendererHost } from './html/HtmlRendererHost';
 import { fillTemplate, matchVars, overlayDocument, type MatchVars } from './html/variables';
 import type { MatchSetup, Overlay, ScoreboardColors, ScoreboardStyle } from './types';
@@ -31,7 +31,9 @@ type Live = {
  * overlayImageStore, and useEngineOverlaySync pushes them into the engine.
  */
 export function OverlayCaptureHost() {
-  const overlays = useOverlayStore((s) => s.overlays);
+  const groups = useOverlayStore((s) => s.groups);
+  // Every item of every overlay is kept captured, so showing an overlay live is instant.
+  const overlays = useMemo(() => allItems(groups), [groups]);
   const setup = useMatchStore((s) => s.setup);
   const homeScore = useMatchStore((s) => s.homeScore);
   const awayScore = useMatchStore((s) => s.awayScore);
