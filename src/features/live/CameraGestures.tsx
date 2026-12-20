@@ -14,6 +14,10 @@ import { framePoint, type Size } from './framePoint';
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 8;
 
+// In a browser two fingers would also pinch-zoom the whole page, moving the touch points under
+// the gesture; the camera surface takes the fingers for itself.
+const WEB_NO_BROWSER_GESTURES = Platform.OS === 'web' ? ({ touchAction: 'none' } as object) : null;
+
 const clampZoom = (z: number) => Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z)) * 100) / 100;
 
 type Touch = { pageX: number; pageY: number; locationX: number; locationY: number };
@@ -82,6 +86,28 @@ export function CameraGestures({
 
   const touches = (e: GestureResponderEvent) => e.nativeEvent.touches as unknown as Touch[];
 
+  // The pinch is measured from where the two fingers landed, not from the first move the app
+  // sees: phones and browsers group fast moves, so that first move is already partly spread and
+  // the zoom would come out smaller (and different each time) than the fingers moved.
+  const beginPinch = (list: Touch[]) => {
+    const g = gesture.current;
+    if (!g || list.length < 2) return;
+    const [a, b] = list as [Touch, Touch];
+    g.pinch = { dist: Math.max(distance(a, b), 1), zoom: zoomRef.current };
+    g.pinched = true;
+  };
+
+  const applyPinch = (list: Touch[]) => {
+    const g = gesture.current;
+    if (!g?.pinch || list.length < 2) return;
+    const [a, b] = list as [Touch, Touch];
+    const next = clampZoom(g.pinch.zoom * (distance(a, b) / g.pinch.dist));
+    if (Math.abs(next - zoomRef.current) >= 0.02) {
+      zoomRef.current = next;
+      onZoom(next);
+    }
+  };
+
   const onGrant = (e: GestureResponderEvent) => {
     const t = e.nativeEvent;
     gesture.current = {
@@ -91,6 +117,13 @@ export function CameraGestures({
       pinch: null,
       pinched: false,
     };
+    beginPinch(touches(e)); // both fingers down at once
+  };
+
+  // A finger lands while the gesture is running: a second finger starts a pinch.
+  const onStart = (e: GestureResponderEvent) => {
+    const g = gesture.current;
+    if (g && !g.pinch) beginPinch(touches(e));
   };
 
   const onMove = (e: GestureResponderEvent) => {
@@ -98,12 +131,8 @@ export function CameraGestures({
     if (!g) return;
     const list = touches(e);
     if (list.length >= 2) {
-      const [a, b] = list as [Touch, Touch];
-      const d = distance(a, b);
-      if (!g.pinch) g.pinch = { dist: Math.max(d, 1), zoom: zoomRef.current };
-      g.pinched = true;
-      const next = clampZoom(g.pinch.zoom * (d / g.pinch.dist));
-      if (Math.abs(next - zoomRef.current) >= 0.02) onZoom(next);
+      if (!g.pinch) beginPinch(list);
+      else applyPinch(list);
     } else {
       g.pinch = null; // one finger left: a new pinch starts from the current zoom
     }
@@ -111,6 +140,9 @@ export function CameraGestures({
 
   const onRelease = (e: GestureResponderEvent) => {
     const g = gesture.current;
+    // Both fingers lifted together: their last positions finish the pinch, in case the final
+    // moves never arrived as move events.
+    if (g?.pinch) applyPinch(e.nativeEvent.changedTouches as unknown as Touch[]);
     gesture.current = null;
     if (!g || g.pinched) return;
     const t = e.nativeEvent;
@@ -133,12 +165,13 @@ export function CameraGestures({
   return (
     <View
       ref={viewRef}
-      style={StyleSheet.absoluteFill}
+      style={[StyleSheet.absoluteFill, WEB_NO_BROWSER_GESTURES]}
       onLayout={onLayout}
       onStartShouldSetResponder={() => true}
       onMoveShouldSetResponder={() => true}
       onResponderTerminationRequest={() => false}
       onResponderGrant={onGrant}
+      onResponderStart={onStart}
       onResponderMove={onMove}
       onResponderRelease={onRelease}
       onResponderTerminate={() => {
