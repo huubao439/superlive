@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { HostInstance, LayoutChangeEvent } from 'react-native';
 
 import { captureLayer, releaseLayerCapture } from '../lib/capture';
@@ -57,7 +57,8 @@ export function useLayerCapture(id: string, content: unknown) {
     pending: false,
     lastUri: null,
   });
-  const [layoutVersion, bumpLayout] = useReducer((x: number) => x + 1, 0);
+  // The content's natural size, as state so the caller can size the capture box from it (iOS).
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [imageVersion, bumpImage] = useReducer((x: number) => x + 1, 0);
 
   useEffect(() => {
@@ -65,7 +66,7 @@ export function useLayerCapture(id: string, content: unknown) {
     const st = state.current;
     const t = setTimeout(() => void captureNow(id, st), 16);
     return () => clearTimeout(t);
-  }, [id, content, layoutVersion, imageVersion]);
+  }, [id, content, size, imageVersion]);
 
   const ref = useCallback((view: HostInstance | null) => {
     state.current.view = view;
@@ -76,9 +77,9 @@ export function useLayerCapture(id: string, content: unknown) {
     const st = state.current;
     if (!st.size || Math.abs(st.size.w - width) > 0.5 || Math.abs(st.size.h - height) > 0.5) {
       st.size = { w: width, h: height };
-      bumpLayout();
+      setSize(st.size);
     }
   }, []);
 
-  return { ref, onLayout, onImageLoad: bumpImage };
+  return { ref, onLayout, onImageLoad: bumpImage, size };
 }
