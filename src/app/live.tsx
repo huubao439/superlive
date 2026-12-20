@@ -436,17 +436,12 @@ export default function LiveScreen() {
       </View>
 
       {panel === 'overlays' ? (
-        <SidePanel
-          title="Overlays"
-          onClose={() => setPanel(null)}
-          insetsTop={insets.top}
-          side="right"
-        >
+        <SidePanel title="Overlays" onClose={() => setPanel(null)} insets={insets}>
           <OverlayToggles />
         </SidePanel>
       ) : null}
       {panel === 'match' ? (
-        <SidePanel title="Match" onClose={() => setPanel(null)} insetsTop={insets.top} side="left">
+        <SidePanel title="Match" onClose={() => setPanel(null)} insets={insets}>
           <MatchPanel />
         </SidePanel>
       ) : null}
@@ -454,14 +449,15 @@ export default function LiveScreen() {
   );
 }
 
+/** Small, dim stat badge (top-left): there when you look, not drawing the eye. */
 function Chip({ text, icon, testID }: { text: string; icon?: IconName; testID?: string }) {
   return (
-    <Glass style={styles.chip} testID={testID}>
-      {icon ? <Ionicons name={icon} size={12} color="#FFD60A" /> : null}
+    <View style={styles.chip} testID={testID}>
+      {icon ? <Ionicons name={icon} size={11} color="rgba(255,255,255,0.6)" /> : null}
       <Text style={styles.chipText} numberOfLines={1}>
         {text}
       </Text>
-    </Glass>
+    </View>
   );
 }
 
@@ -735,6 +731,7 @@ function MatchPanel() {
         value={match.period}
         onChange={match.setPeriod}
         testIDPrefix="live-period"
+        oneRow
       />
       <Button label="Next period ▸" onPress={match.nextPeriod} testID="live-next-period" />
       <Text style={styles.panelLabel}>Clock</Text>
@@ -758,16 +755,15 @@ function MatchPanel() {
   );
 }
 
+/** Overlays / Match panel: on the right, inside the safe area (clear of the Dynamic Island). */
 function SidePanel({
   title,
-  side,
-  insetsTop,
+  insets,
   onClose,
   children,
 }: {
   title: string;
-  side: 'left' | 'right';
-  insetsTop: number;
+  insets: { top: number; right: number; bottom: number };
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -775,8 +771,13 @@ function SidePanel({
     <Glass
       style={[
         styles.panel,
-        side === 'right' ? { right: 0 } : { left: 0 },
-        { paddingTop: insetsTop + spacing.sm },
+        {
+          right: 0,
+          width: 320 + insets.right,
+          paddingTop: insets.top + spacing.sm,
+          paddingRight: insets.right + spacing.md,
+          paddingBottom: insets.bottom,
+        },
       ]}
       testID={`live-panel-${title}`}
     >
@@ -861,11 +862,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    borderRadius: 13,
-    paddingHorizontal: 8,
-    height: 26,
+    borderRadius: 11,
+    paddingHorizontal: 7,
+    height: 22,
+    backgroundColor: 'rgba(0,0,0,0.22)',
   },
-  chipText: { color: '#fff', fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  chipText: {
+    color: 'rgba(255,255,255,0.62)',
+    fontSize: 11,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
   timer: {
     borderRadius: 16,
     paddingHorizontal: 12,
