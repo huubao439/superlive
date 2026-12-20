@@ -307,3 +307,12 @@ Only one scoreboard should be on air at a time (hide the classic one when the Pr
   on the mixed audio (`AudioMeter.swift`; web: Web Audio analyser in `src/web/audioMeter.ts`);
   the mic button fills green. `__superliveMock.setAudioLevel(0.7)` fakes it on web.
 - **X / Stop** go back to the event's setup page, not the list of events.
+
+## 14. Setting the match clock by hand
+
+The live screen's Match panel shows the clock as the board shows it and has a `mm:ss` box with
+**Set clock** (e.g. 25:00 when the second half of a 25-minute-a-half game kicks off), plus ±10 s,
+±1 min, Reset and the half length. Setting stores `matchStore.clockSetAtMs` and restarts the
+counted time from there, keeping the clock running or paused; `formatClock(..., setAtMs)` shows
+that time and still stops at the end of the half with stoppage time after it. Changing period or
+resetting drops the set time. With the right half length, 2H starts at the half length anyway.

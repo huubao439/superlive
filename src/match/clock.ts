@@ -89,16 +89,34 @@ export const CLOCK_PREVIEW: ClockDisplay = { main: '25:04', extra: null };
 /**
  * TV-style clock. The first half counts 00:00→45:00 and the second 45:00→90:00 (for 45-minute
  * halves). Past the end of a half the main clock freezes at the half's end and stoppage time
- * counts separately: "45:00 +2:13".
+ * counts separately: "45:00 +2:13". `setAtMs` (the clock was set by hand, e.g. to 25:00) replaces
+ * the half's starting time; `elapsed` then counts from that moment.
  */
-export function formatClock(period: Period, elapsed: number, halfLengthMin: number): ClockDisplay {
+export function formatClock(
+  period: Period,
+  elapsed: number,
+  halfLengthMin: number,
+  setAtMs: number | null = null,
+): ClockDisplay {
   if (period === 'HT' || period === 'FT') return { main: period, extra: null };
   const halfMs = halfLengthMin * 60_000;
-  const baseMs = period === '2H' ? halfMs : 0;
-  if (elapsed <= halfMs) return { main: formatMmSs(baseMs + elapsed), extra: null };
-  const over = Math.floor((elapsed - halfMs) / 1000);
+  const baseMs = setAtMs ?? (period === '2H' ? halfMs : 0);
+  const endMs = period === '2H' ? 2 * halfMs : halfMs;
+  const total = baseMs + elapsed;
+  if (total <= endMs || baseMs > endMs) return { main: formatMmSs(total), extra: null };
+  const over = Math.floor((total - endMs) / 1000);
   return {
-    main: formatMmSs(baseMs + halfMs),
+    main: formatMmSs(endMs),
     extra: `+${Math.floor(over / 60)}:${pad2(over % 60)}`,
   };
+}
+
+/** "25:00", "25", "105:30" → ms; null when it is not a time (seconds must be 0–59). */
+export function parseMmSs(text: string): number | null {
+  const m = /^\s*(\d{1,3})(?::(\d{1,2}))?\s*$/.exec(text);
+  if (!m) return null;
+  const min = Number(m[1]);
+  const sec = m[2] === undefined ? 0 : Number(m[2]);
+  if (sec > 59) return null;
+  return (min * 60 + sec) * 1000;
 }

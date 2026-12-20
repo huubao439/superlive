@@ -51,10 +51,16 @@ export function OverlayCaptureHost() {
   const period = useMatchStore((s) => s.period);
   const clockState = useMatchStore((s) => s.clock);
   const addedMin = useMatchStore((s) => s.addedMin);
+  const clockSetAtMs = useMatchStore((s) => s.clockSetAtMs);
 
   // Tick 4×/s while the clock runs; overlays only re-capture when their text changes.
   const now = useNow(clockState.running ? 250 : null);
-  const display = formatClock(period, elapsedMs(clockState, now), setup.halfLengthMin);
+  const display = formatClock(
+    period,
+    elapsedMs(clockState, now),
+    setup.halfLengthMin,
+    clockSetAtMs,
+  );
   const { main, extra } = display;
 
   const live = useMemo<Live>(() => {

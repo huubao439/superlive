@@ -32,6 +32,10 @@ type MatchState = {
   toggleClock: () => void;
   resetClock: () => void;
   adjustClock: (deltaMs: number) => void;
+  /** Time the clock was set to by hand (shown time = this + time counted since); null = auto. */
+  clockSetAtMs: number | null;
+  /** Sets the shown clock to `ms` (e.g. 25:00 for the second half); keeps it running or paused. */
+  setClockTo: (ms: number) => void;
   setPeriod: (period: Period) => void;
   nextPeriod: () => void;
   setAddedMin: (min: number) => void;
@@ -49,6 +53,7 @@ const initial = {
   period: '1H' as Period,
   clock: STOPPED_CLOCK,
   addedMin: 0,
+  clockSetAtMs: null as number | null,
 };
 
 /**
@@ -70,12 +75,20 @@ export const useMatchStore = create<MatchState>()(
             : { awayScore: Math.max(0, s.awayScore + delta) },
         ),
       toggleClock: () => set((s) => ({ clock: toggleClock(s.clock, Date.now()) })),
-      resetClock: () => set({ clock: STOPPED_CLOCK }),
+      resetClock: () => set({ clock: STOPPED_CLOCK, clockSetAtMs: null }),
+      setClockTo: (ms) =>
+        set((s) => ({
+          clockSetAtMs: Math.max(0, Math.round(ms)),
+          clock: s.clock.running
+            ? { running: true, startedAt: Date.now(), accumulatedMs: 0 }
+            : { running: false, startedAt: null, accumulatedMs: 0 },
+        })),
       adjustClock: (deltaMs) => set((s) => ({ clock: adjustClock(s.clock, deltaMs, Date.now()) })),
       setPeriod: (period) =>
         set((s) => ({
           period,
           clock: clockForPeriod(s.clock, s.period, period, Date.now()),
+          clockSetAtMs: period === s.period ? s.clockSetAtMs : null,
           addedMin: period === s.period ? s.addedMin : 0,
         })),
       nextPeriod: () => get().setPeriod(nextPeriod(get().period)),
@@ -100,6 +113,7 @@ export const useMatchStore = create<MatchState>()(
         period: s.period,
         clock: s.clock,
         addedMin: s.addedMin,
+        clockSetAtMs: s.clockSetAtMs,
       }),
     },
   ),

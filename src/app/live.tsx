@@ -8,6 +8,7 @@ import {
   Share,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -15,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glass } from '../components/Glass';
 import { GlassIcon as RoundIcon, RedSwitch, type IconName } from '../components/kit';
-import { Button, Segmented } from '../components/ui';
+import { Button, Segmented, Stepper } from '../components/ui';
 import { engine, EnginePreview } from '../engine';
 import { BroadcastBanner } from '../features/live/BroadcastBanner';
 import { CameraGestures, MAX_ZOOM, MIN_ZOOM } from '../features/live/CameraGestures';
@@ -25,7 +26,8 @@ import { useEnginePreview } from '../features/live/useEnginePreview';
 import { useOrientationLock } from '../features/live/useOrientationLock';
 import { confirm } from '../lib/confirm';
 import { hasOpenBroadcast, startLive, stopLive } from '../live/controller';
-import { PERIODS } from '../match/clock';
+import { elapsedMs, formatClock, parseMmSs, PERIODS } from '../match/clock';
+import { useNow } from '../hooks/useNow';
 import { DEFAULT_SCOREBOARD_COLORS } from '../overlay/defaults';
 import { scoreOnAir } from '../overlay/layers';
 import { scoreboardSetup } from '../overlay/scoreboardTeams';
@@ -735,11 +737,22 @@ function MatchPanel() {
       />
       <Button label="Next period ▸" onPress={match.nextPeriod} testID="live-next-period" />
       <Text style={styles.panelLabel}>Clock</Text>
+      <ClockSetter />
       <View style={styles.row}>
         <Button label="−1 min" size="sm" onPress={() => match.adjustClock(-60_000)} />
+        <Button label="−10 s" size="sm" onPress={() => match.adjustClock(-10_000)} />
+        <Button label="+10 s" size="sm" onPress={() => match.adjustClock(10_000)} />
         <Button label="+1 min" size="sm" onPress={() => match.adjustClock(60_000)} />
         <Button label="Reset" size="sm" variant="ghost" onPress={match.resetClock} />
       </View>
+      <Stepper
+        label="Half length"
+        value={match.setup.halfLengthMin}
+        min={5}
+        max={60}
+        format={(v) => `${v} min`}
+        onChange={(halfLengthMin) => match.updateSetup({ halfLengthMin })}
+      />
       <Text style={styles.panelLabel}>Added time (board): +{match.addedMin}</Text>
       <View style={styles.row}>
         <Button label="−" size="sm" onPress={() => match.setAddedMin(match.addedMin - 1)} />
@@ -756,6 +769,72 @@ function MatchPanel() {
 }
 
 /** Overlays / Match panel: on the right, inside the safe area (clear of the Dynamic Island). */
+/**
+ * The clock as the board shows it, and "Set to" for typing an exact time (e.g. 25:00 when the
+ * second half kicks off). Setting keeps the clock running or paused as it was.
+ */
+function ClockSetter() {
+  const match = useMatchStore();
+  const now = useNow(match.clock.running ? 500 : null);
+  const shown = formatClock(
+    match.period,
+    elapsedMs(match.clock, now),
+    match.setup.halfLengthMin,
+    match.clockSetAtMs,
+  );
+  const [text, setText] = useState('');
+  const [bad, setBad] = useState(false);
+  const apply = () => {
+    const ms = parseMmSs(text);
+    if (ms === null) {
+      setBad(true);
+      return;
+    }
+    match.setClockTo(ms);
+    setText('');
+    setBad(false);
+  };
+  const periodHasClock = match.period === '1H' || match.period === '2H';
+  return (
+    <View style={styles.clockSet}>
+      <Text style={styles.clockNow} testID="live-clock-now">
+        {shown.main}
+        {shown.extra ? <Text style={styles.clockExtra}> {shown.extra}</Text> : null}
+      </Text>
+      <View style={styles.clockSetRow}>
+        <TextInput
+          value={text}
+          onChangeText={(t) => {
+            setText(t);
+            setBad(false);
+          }}
+          onSubmitEditing={apply}
+          placeholder="mm:ss"
+          placeholderTextColor="rgba(255,255,255,0.4)"
+          keyboardType="numbers-and-punctuation"
+          returnKeyType="done"
+          maxLength={6}
+          editable={periodHasClock}
+          style={[styles.clockInput, bad && styles.clockInputBad]}
+          accessibilityLabel="Set the clock to (minutes:seconds)"
+          testID="live-clock-input"
+        />
+        <Button
+          label="Set clock"
+          size="sm"
+          onPress={apply}
+          disabled={!periodHasClock || !text.trim()}
+          testID="live-clock-set"
+        />
+      </View>
+      {bad ? <Text style={styles.clockHint}>Type minutes:seconds, e.g. 25:00</Text> : null}
+      {!periodHasClock ? (
+        <Text style={styles.clockHint}>Choose 1H or 2H to set the clock.</Text>
+      ) : null}
+    </View>
+  );
+}
+
 function SidePanel({
   title,
   insets,
@@ -963,6 +1042,26 @@ const styles = StyleSheet.create({
   },
   panelHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   panelTitle: { color: '#fff', fontSize: 20, fontWeight: '900' },
+  clockSet: { gap: 6 },
+  clockNow: { color: '#fff', fontSize: 26, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  clockExtra: { color: colors.warn, fontSize: 18 },
+  clockSetRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  clockInput: {
+    minWidth: 0,
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '800',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    fontVariant: ['tabular-nums'],
+  },
+  clockInputBad: { borderColor: colors.accent },
+  clockHint: { color: colors.textMuted, fontSize: 12 },
   panelLabel: { color: colors.textMuted, fontSize: 13, fontWeight: '700', marginTop: spacing.xs },
   ovRow: {
     flexDirection: 'row',

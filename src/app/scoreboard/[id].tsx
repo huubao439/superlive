@@ -160,7 +160,12 @@ export default function ScoreboardSettingScreen() {
   };
   const naturalW = STYLE_WIDTH[draft.style];
   const scale = previewW > 0 ? Math.min(1, (previewW - spacing.lg * 2) / naturalW) : 0;
-  const clock = formatClock(match.period, elapsedMs(match.clock, now), setup.halfLengthMin);
+  const clock = formatClock(
+    match.period,
+    elapsedMs(match.clock, now),
+    setup.halfLengthMin,
+    match.clockSetAtMs,
+  );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
