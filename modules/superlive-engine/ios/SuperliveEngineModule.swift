@@ -8,7 +8,7 @@ public class SuperliveEngineModule: Module {
     // JS loads this with requireNativeModule('SuperliveEngine').
     Name("SuperliveEngine")
 
-    Events("onStreamStatus", "onStreamStats", "onDeviceStatus", "onPreviewStatus")
+    Events("onStreamStatus", "onStreamStats", "onDeviceStatus", "onPreviewStatus", "onAudioLevel")
 
     OnCreate {
       let module = self
@@ -58,6 +58,10 @@ public class SuperliveEngineModule: Module {
 
     Function("setZoom") { (level: Double) in
       Task { @MainActor in await StreamEngine.shared.setZoom(level) }
+    }
+
+    Function("setFocusPoint") { (x: Double, y: Double) in
+      Task { @MainActor in await StreamEngine.shared.setFocusPoint(x: x, y: y) }
     }
 
     Function("setTorch") { (on: Bool) in

@@ -21,6 +21,8 @@ export type MockEngineState = {
   streamStartedAt: number | null;
   muted: boolean;
   zoom: number;
+  /** Last tap-to-focus point (0…1 of the frame), or null. */
+  focus: { x: number; y: number } | null;
   torch: boolean;
   facing: 'back' | 'front';
   /** Preset (maximum) bitrate set by startPreview/setBitrate. */
@@ -50,6 +52,7 @@ let state: MockEngineState = {
   streamStartedAt: null,
   muted: false,
   zoom: 1,
+  focus: null,
   torch: false,
   facing: 'back',
   bitrateKbps: 0,

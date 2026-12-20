@@ -17,6 +17,8 @@ type EngineState = {
   device: DeviceStatusEvent | null;
   /** Camera health: the engine's watchdog, or the app when startPreview hangs or fails. */
   preview: PreviewStatusEvent;
+  /** Microphone level 0…1 (the live screen's mic button). */
+  audioLevel: number;
   /**
    * Estimated upload of the current stream in bytes (sum of reported bitrates over time; the
    * engine has no byte counter). Reset when a new stream starts.
@@ -28,6 +30,7 @@ type EngineState = {
   setStats: (stats: StreamStatsEvent | null) => void;
   setDevice: (device: DeviceStatusEvent) => void;
   setPreview: (preview: PreviewStatusEvent) => void;
+  setAudioLevel: (level: number) => void;
 };
 
 export const useEngineStore = create<EngineState>()((set) => ({
@@ -37,6 +40,7 @@ export const useEngineStore = create<EngineState>()((set) => ({
   stats: null,
   device: null,
   preview: { state: 'ok' },
+  audioLevel: 0,
   sentBytes: 0,
   setGreeting: (greeting) => set({ greeting, greetingError: null }),
   setGreetingError: (greetingError) => set({ greeting: null, greetingError }),
@@ -58,6 +62,7 @@ export const useEngineStore = create<EngineState>()((set) => ({
     }),
   setDevice: (device) => set({ device }),
   setPreview: (preview) => set({ preview }),
+  setAudioLevel: (audioLevel) => set({ audioLevel }),
 }));
 
 /** True while a stream is connecting, live or reconnecting. */

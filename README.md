@@ -288,11 +288,22 @@ Only one scoreboard should be on air at a time (hide the classic one when the Pr
 
 - **New match on Next:** tapping **Next** on the setup screen resets the score, period and clock
   to 0 - 0 / 1H / 00:00 (`matchStore.startNewMatch`), unless the match is already fresh or a stream
-  is still running. The live screen offers Undo until 15 s after GO LIVE. Scores set on the live
-  screen before GO LIVE are kept.
+  is still running (no note, no Undo). Scores set on the live screen before GO LIVE are kept.
 - **Camera watchdog (iOS):** two `FrameClock` mixer outputs note the last raw camera frame
   (track 0) and the last finished frame (track 255). After 4 s without frames the engine re-attaches
   the camera, then restarts the whole preview; after that it sends `onPreviewStatus` "failed" and
   the live screen shows **Restart camera** (`engine.restartPreview()`). A `startPreview` that
   takes over 10 s shows the same note (`src/features/live/previewHealth.ts`).
 - On web: `__superliveMock.freezePreview()` and `__superliveMock.hangPreview(true)` fake both.
+
+## 13. Live screen camera controls
+
+- **Tap to focus:** a tap on the picture is mapped to 0…1 of the video frame (the preview is
+  letterboxed, `src/features/live/framePoint.ts`) and sent as `engine.setFocusPoint(x, y)`. iOS
+  turns it into AVFoundation's sensor coordinates (landscape-right; portrait rotated, front camera
+  mirrored) and sets continuous autofocus and exposure there. A yellow square shows the spot.
+- **Pinch to zoom** (two fingers) and the mouse wheel / trackpad pinch on web: `engine.setZoom`.
+- **Mic level:** the engine sends `onAudioLevel` (0…1, ~10/s; -50 dB…0 dB) from a mixer output
+  on the mixed audio (`AudioMeter.swift`; web: Web Audio analyser in `src/web/audioMeter.ts`);
+  the mic button fills green. `__superliveMock.setAudioLevel(0.7)` fakes it on web.
+- **X / Stop** go back to the event's setup page, not the list of events.

@@ -11,7 +11,7 @@ import {
   type ClockState,
   type Period,
 } from '../match/clock';
-import { isFreshMatch, snapshotOf, type MatchSnapshot } from '../match/newMatch';
+import { isFreshMatch } from '../match/newMatch';
 import { DEFAULT_SETUP } from '../overlay/defaults';
 import type { MatchSetup, Team } from '../overlay/types';
 
@@ -38,12 +38,9 @@ type MatchState = {
   newMatch: () => void;
   /**
    * Starting a live (Next on the setup screen) starts a new match: score 0-0, first half, clock
-   * reset. The old score is kept in `newMatchUndo` for Undo. Returns false when nothing changed.
+   * reset. Returns false when the match was already fresh.
    */
   startNewMatch: () => boolean;
-  newMatchUndo: MatchSnapshot | null;
-  undoNewMatch: () => void;
-  clearNewMatchUndo: () => void;
 };
 
 const initial = {
@@ -84,18 +81,11 @@ export const useMatchStore = create<MatchState>()(
       nextPeriod: () => get().setPeriod(nextPeriod(get().period)),
       setAddedMin: (min) => set({ addedMin: Math.max(0, Math.min(30, min)) }),
       newMatch: () => set({ ...initial }),
-      newMatchUndo: null,
       startNewMatch: () => {
-        const before = snapshotOf(get());
-        if (isFreshMatch(before)) return false;
-        set({ ...initial, newMatchUndo: before });
+        if (isFreshMatch(get())) return false;
+        set({ ...initial });
         return true;
       },
-      undoNewMatch: () => {
-        const undo = get().newMatchUndo;
-        if (undo) set({ ...undo, newMatchUndo: null });
-      },
-      clearNewMatchUndo: () => set({ newMatchUndo: null }),
     }),
     {
       name: 'superlive.match',

@@ -18,6 +18,7 @@ import type {
   VideoConfig,
 } from './SuperliveEngine.types';
 import { mockState, type MockNetwork } from './web/mockState';
+import { WebAudioMeter } from './web/audioMeter';
 import { getBoard, keepBoards, renderBoardDataUri, syncBoard } from './web/otsvBoard';
 
 /** How long the fake RTMP handshake takes before the stream reports `live`. */
@@ -36,6 +37,7 @@ type BatteryManagerLike = EventTarget & { level: number; charging: boolean };
  *   __superliveMock.setBattery(0.15, false)
  *   __superliveMock.freezePreview()   (the camera "stops": the watchdog's failed state)
  *   __superliveMock.hangPreview(true) (the next startPreview never resolves)
+ *   __superliveMock.setAudioLevel(0.7) (pretend the mic hears this; null = the real microphone)
  * The browser's own offline/online events also drop and restore the mock connection, and hiding
  * the tab while live shows the "Be right back" card (as backgrounding the app does on iOS).
  */
@@ -50,6 +52,10 @@ class SuperliveEngineModule
   private adaptive: AdaptiveState = initialAdaptiveState(2500);
   private batteryOverride = false;
   private hooksInstalled = false;
+  private meter = new WebAudioMeter(
+    (level) => this.emit('onAudioLevel', { level }),
+    () => mockState.get().muted,
+  );
 
   hello(): string {
     return 'hello from web';
@@ -82,6 +88,7 @@ class SuperliveEngineModule
     });
     if (!streaming) this.adaptive = initialAdaptiveState(config.bitrateKbps);
     this.emitDevice();
+    this.meter.start();
   }
 
   async restartPreview(): Promise<void> {
@@ -101,6 +108,7 @@ class SuperliveEngineModule
     if (this.isStreaming()) return; // the camera keeps running while live, as on iOS
     mockState.log('stopPreview');
     mockState.set({ previewing: false });
+    this.meter.stop();
   }
 
   async startStream(rtmpUrl: string, streamKey: string): Promise<void> {
@@ -155,6 +163,11 @@ class SuperliveEngineModule
     const zoom = Math.min(Math.max(level, 1), 8);
     mockState.log(`setZoom ${zoom.toFixed(1)}`);
     mockState.set({ zoom });
+  }
+
+  setFocusPoint(x: number, y: number): void {
+    mockState.log(`setFocusPoint ${x.toFixed(2)},${y.toFixed(2)}`);
+    mockState.set({ focus: { x, y } });
   }
 
   setTorch(on: boolean): void {
@@ -351,6 +364,9 @@ class SuperliveEngineModule
       },
       hangPreview: (on: boolean) => {
         this.hang = on;
+      },
+      setAudioLevel: (level: number | null) => {
+        this.meter.forced = level;
       },
       state: () => mockState.get(),
     };

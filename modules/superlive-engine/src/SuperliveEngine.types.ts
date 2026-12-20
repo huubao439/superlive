@@ -111,7 +111,11 @@ export type PreviewStatusEvent = {
   message?: string;
 };
 
+/** Microphone level, 0 (silent or muted) … 1 (very loud), about 10 times a second while previewing. */
+export type AudioLevelEvent = { level: number };
+
 export type SuperliveEngineEvents = {
+  onAudioLevel: (event: AudioLevelEvent) => void;
   onStreamStatus: (event: StreamStatusEvent) => void;
   onStreamStats: (event: StreamStatsEvent) => void;
   onDeviceStatus: (event: DeviceStatusEvent) => void;
@@ -132,6 +136,11 @@ export interface SuperliveEngineApi {
   switchCamera(): Promise<void>;
   setMicMuted(muted: boolean): void;
   setZoom(level: number): void;
+  /**
+   * Focus and exposure on a point of the picture, like tapping in a camera app. x, y are 0…1
+   * across the video frame as it is shown (top-left origin, mirrored for the front camera).
+   */
+  setFocusPoint(x: number, y: number): void;
   /** Camera flash as a continuous light (back camera only; ignored when unsupported). */
   setTorch(on: boolean): void;
   /** Sets the preset bitrate; adaptive bitrate may go below it but never above. */

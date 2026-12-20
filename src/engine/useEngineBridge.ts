@@ -31,6 +31,9 @@ export function useEngineBridge(): void {
       SuperliveEngineModule.addListener('onPreviewStatus', (e) =>
         useEngineStore.getState().setPreview(e),
       ),
+      SuperliveEngineModule.addListener('onAudioLevel', (e) =>
+        useEngineStore.getState().setAudioLevel(e.level),
+      ),
     ];
     SuperliveEngineModule.ping().catch((e: unknown) =>
       useEngineStore.getState().setGreetingError(String(e)),

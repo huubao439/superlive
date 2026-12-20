@@ -13,7 +13,6 @@ const fresh: MatchSnapshot = {
 describe('new match when a live starts', () => {
   beforeEach(() => {
     useMatchStore.getState().newMatch();
-    useMatchStore.getState().clearNewMatchUndo();
   });
 
   it('knows a fresh match', () => {
@@ -23,28 +22,22 @@ describe('new match when a live starts', () => {
     expect(isFreshMatch({ ...fresh, period: 'FT' })).toBe(false);
   });
 
-  it('resets a played match and keeps it for Undo', () => {
+  it('resets a played match', () => {
     const m = useMatchStore.getState();
     m.changeScore('home', 3);
     m.changeScore('away', 4);
     m.toggleClock();
     expect(useMatchStore.getState().startNewMatch()).toBe(true);
-    let s = useMatchStore.getState();
+    const s = useMatchStore.getState();
     expect([s.homeScore, s.awayScore, s.clock.running, s.clock.accumulatedMs]).toEqual([
       0,
       0,
       false,
       0,
     ]);
-    expect(s.newMatchUndo?.homeScore).toBe(3);
-    s.undoNewMatch();
-    s = useMatchStore.getState();
-    expect([s.homeScore, s.awayScore, s.clock.running]).toEqual([3, 4, true]);
-    expect(s.newMatchUndo).toBeNull();
   });
 
   it('does nothing for a match that is already fresh', () => {
     expect(useMatchStore.getState().startNewMatch()).toBe(false);
-    expect(useMatchStore.getState().newMatchUndo).toBeNull();
   });
 });

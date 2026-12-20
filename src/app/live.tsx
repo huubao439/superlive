@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
-  Alert,
+  Animated,
   Pressable,
   ScrollView,
   Share,
@@ -18,14 +18,14 @@ import { GlassIcon as RoundIcon, RedSwitch, type IconName } from '../components/
 import { Button, Segmented } from '../components/ui';
 import { engine, EnginePreview } from '../engine';
 import { BroadcastBanner } from '../features/live/BroadcastBanner';
+import { CameraGestures, MAX_ZOOM, MIN_ZOOM } from '../features/live/CameraGestures';
 import { DraggablePanel, type PanelBounds } from '../features/live/DraggablePanel';
 import { restartCamera } from '../features/live/previewHealth';
 import { useEnginePreview } from '../features/live/useEnginePreview';
 import { useOrientationLock } from '../features/live/useOrientationLock';
-import { useNow } from '../hooks/useNow';
 import { confirm } from '../lib/confirm';
 import { hasOpenBroadcast, startLive, stopLive } from '../live/controller';
-import { elapsedMs, formatClock, PERIODS } from '../match/clock';
+import { PERIODS } from '../match/clock';
 import { DEFAULT_SCOREBOARD_COLORS } from '../overlay/defaults';
 import { scoreOnAir } from '../overlay/layers';
 import { scoreboardSetup } from '../overlay/scoreboardTeams';
@@ -34,7 +34,6 @@ import { isStreamActive, useEngineStore } from '../store/engineStore';
 import { useLiveSettingsStore } from '../store/liveSettingsStore';
 import { useLiveTargetStore, type LiveTarget } from '../store/liveTargetStore';
 import { useMatchStore, type Side } from '../store/matchStore';
-import { useOverlayImageStore } from '../store/overlayImageStore';
 import { useOverlayStore } from '../store/overlayStore';
 import { QUALITY_PRESETS } from '../stream/quality';
 import { bitrateWarning, deviceWarnings, type Warning } from '../stream/reliability';
@@ -52,16 +51,16 @@ const STATUS_LABEL = {
 type Panel = 'overlays' | 'match' | null;
 
 const ZOOM_STEP = 0.5;
-const MAX_ZOOM = 8;
 
 function watchLink(t: LiveTarget | null): string | null {
   return t?.kind === 'youtube' ? `https://youtu.be/${t.broadcastId}` : null;
 }
 
 /**
- * Full-screen live view: the camera fills the screen and glass controls float over it. Top: camera
- * switch, share, the stream timer and its stats. Left: match clock, match menu and one big score
- * button per team. Right: zoom. Bottom: one chip per overlay (red = on air) and the GO LIVE button.
+ * Full-screen live view: the camera fills the screen and controls float over it. Top: stream
+ * stats (left), the stream timer (centre), share / match / overlays / close (right). Bottom: the
+ * match buttons (left, only with a score on air, movable), flash, mic, GO LIVE and camera switch
+ * (centre), zoom (right). Tap the picture to focus, pinch to zoom.
  */
 export default function LiveScreen() {
   const config = useEnginePreview();
@@ -69,13 +68,12 @@ export default function LiveScreen() {
   const quality = useLiveSettingsStore((s) => s.quality);
   useOrientationLock(orientation);
   const insets = useSafeAreaInsets();
-  // A phone on its side is short: smaller buttons so the side columns fit between top and bottom.
   const win = useWindowDimensions();
-  const compact = win.height < 520;
-  // Narrow (a phone held upright): the timer and stats move to a second row under the buttons.
-  const narrow = win.width < 520;
-  const btn = compact || win.width < 360 ? 42 : 50;
-  const topRows = narrow ? 104 : 60;
+  // Upright phone: stats move under the top buttons and zoom stands on the right.
+  const narrow = win.width < 560;
+  const compact = win.height < 420 || win.width < 360;
+  const btn = compact ? 44 : narrow ? 46 : 52;
+  const gap = compact || narrow ? spacing.md : spacing.lg;
   const status = useEngineStore((s) => s.status);
   const stats = useEngineStore((s) => s.stats);
   const device = useEngineStore((s) => s.device);
@@ -88,17 +86,9 @@ export default function LiveScreen() {
   const [zoom, setZoom] = useState(1);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The score / clock before Next started a new match (Undo), until shortly after GO LIVE. */
-  const undo = useMatchStore((s) => s.newMatchUndo);
   const preview = useEngineStore((s) => s.preview);
   const active = isStreamActive(status.status);
 
-  // Once live, Undo stays for 15 s more.
-  useEffect(() => {
-    if (!undo || !active) return;
-    const timer = setTimeout(() => useMatchStore.getState().clearNewMatchUndo(), 15_000);
-    return () => clearTimeout(timer);
-  }, [undo, active]);
   const lowered = active ? bitrateWarning(stats, config.bitrateKbps) : null;
   const warnings: Warning[] = [...deviceWarnings(device), ...(lowered ? [lowered] : [])];
   const shown = overlays.filter((o) => o.visible).length;
@@ -116,7 +106,9 @@ export default function LiveScreen() {
       setStarting(false);
     }
   };
-  const undoNewMatch = () => useMatchStore.getState().undoNewMatch();
+
+  // Back to the event's page (setup), not the list of events.
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/setup'));
 
   const stop = async () => {
     const detail = hasOpenBroadcast()
@@ -124,7 +116,7 @@ export default function LiveScreen() {
       : 'The stream ends for all viewers.';
     if (!(await confirm('End the stream?', detail, 'End stream'))) return;
     await stopLive();
-    router.dismissTo('/');
+    leave();
   };
 
   const close = async () => {
@@ -132,8 +124,7 @@ export default function LiveScreen() {
       await stop();
       return;
     }
-    if (router.canGoBack()) router.back();
-    else router.replace('/');
+    leave();
   };
 
   const toggleMute = () => {
@@ -144,11 +135,15 @@ export default function LiveScreen() {
     engine.setTorch(!torch);
     setTorch(!torch);
   };
-  const changeZoom = (next: number) => {
-    const z = Math.round(Math.min(MAX_ZOOM, Math.max(1, next)) * 10) / 10;
+  const changeZoom = useCallback((next: number) => {
+    const z = Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next)) * 10) / 10;
     engine.setZoom(z);
     setZoom(z);
-  };
+  }, []);
+  const pinchZoom = useCallback((z: number) => {
+    engine.setZoom(z);
+    setZoom(z);
+  }, []);
 
   const statusTint =
     status.status === 'live'
@@ -164,177 +159,121 @@ export default function LiveScreen() {
       ? `no signal · attempt ${status.attempt ?? 1}${status.secondsLeft !== undefined ? ` · ${status.secondsLeft} s left` : ''}`
       : `${active && stats ? stats.bitrateKbps : 0} Kbps`;
 
+  const side = { left: insets.left + spacing.md, right: insets.right + spacing.md };
+  const topY = insets.top + spacing.sm;
+  const bottomY = insets.bottom + spacing.sm;
+  // Bottom bar height (GO LIVE + its ring) and the top rows, for laying out the rest.
+  const barH = compact ? 72 : 88;
+  const topH = narrow ? 96 : 56;
+
+  const chips = (
+    <View style={[styles.chips, narrow && styles.chipsNarrow]} pointerEvents="box-none">
+      {battery ? (
+        <Chip
+          icon={device?.charging ? 'flash' : 'battery-half'}
+          text={battery}
+          testID="live-battery"
+        />
+      ) : null}
+      <Chip text={`${QUALITY_PRESETS[quality].badge} ${config.fps} FPS`} testID="live-quality" />
+      <Chip text={kbpsText} testID="live-stats" />
+      {active ? <Chip text={formatBytes(sentBytes)} testID="live-data" /> : null}
+    </View>
+  );
+  const timer = (
+    <Glass style={styles.timer} tint={statusTint} testID="live-status">
+      <Text
+        style={[styles.timerText, (compact || narrow) && styles.timerTextCompact]}
+        numberOfLines={1}
+      >
+        {status.status === 'idle' || status.status === 'stopped'
+          ? ''
+          : `${STATUS_LABEL[status.status]}  `}
+        {formatDuration(active ? (stats?.durationSec ?? 0) : 0)}
+      </Text>
+    </Glass>
+  );
+  const topButtons = (
+    <View style={[styles.topButtons, { gap }]}>
+      {link ? (
+        <RoundIcon
+          icon="share-outline"
+          label="Share watch link"
+          size={btn}
+          onPress={() => void Share.share({ message: link, url: link })}
+          testID="live-share"
+        />
+      ) : null}
+      <RoundIcon
+        icon="football-outline"
+        label="Match"
+        size={btn}
+        onPress={() => setPanel(panel === 'match' ? null : 'match')}
+        active={panel === 'match'}
+        testID="live-match"
+      />
+      <RoundIcon
+        icon="layers"
+        label="Overlays"
+        size={btn}
+        badge={String(shown)}
+        onPress={() => setPanel(panel === 'overlays' ? null : 'overlays')}
+        active={panel === 'overlays'}
+        testID="live-overlays"
+      />
+      <RoundIcon
+        icon="close"
+        label={active ? 'End stream' : 'Close'}
+        size={btn}
+        onPress={() => void close()}
+        testID="live-back"
+      />
+    </View>
+  );
+
   return (
     <View style={styles.root}>
       <EnginePreview style={StyleSheet.absoluteFill} />
+      <CameraGestures
+        zoom={zoom}
+        onZoom={pinchZoom}
+        aspect={orientation === 'portrait' ? 9 / 16 : 16 / 9}
+      />
 
-      {/* Top row: camera + share | timer + stats | scoreboard, layers, close */}
-      <View
-        style={[
-          styles.top,
-          narrow && styles.topNarrow,
-          {
-            top: insets.top + spacing.sm,
-            left: insets.left + spacing.md,
-            right: insets.right + spacing.md,
-          },
-        ]}
-        pointerEvents="box-none"
-      >
-        {narrow ? (
-          <>
-            <View style={styles.topRow} pointerEvents="box-none">
-              <View style={styles.topSide}>
-                <Pressable
-                  onPress={() => void engine.switchCamera()}
-                  accessibilityRole="button"
-                  accessibilityLabel="Switch camera"
-                  testID="live-camera"
-                >
-                  <Glass interactive style={styles.camPill}>
-                    <Ionicons name="camera-reverse-outline" size={20} color="#fff" />
-                    <Text style={styles.camText}>CAM</Text>
-                  </Glass>
-                </Pressable>
-                {link ? (
-                  <RoundIcon
-                    icon="share-outline"
-                    label="Share watch link"
-                    size={44}
-                    onPress={() => void Share.share({ message: link, url: link })}
-                    testID="live-share"
-                  />
-                ) : null}
-              </View>
-
-              <View style={[styles.topSide, { justifyContent: 'flex-end' }]}>
-                <RoundIcon
-                  icon="football-outline"
-                  label="Match"
-                  size={44}
-                  onPress={() => setPanel(panel === 'match' ? null : 'match')}
-                  active={panel === 'match'}
-                />
-                <RoundIcon
-                  icon="layers"
-                  label="Overlays"
-                  size={44}
-                  badge={String(shown)}
-                  onPress={() => setPanel(panel === 'overlays' ? null : 'overlays')}
-                  active={panel === 'overlays'}
-                  testID="live-overlays"
-                />
-                <RoundIcon
-                  icon="close"
-                  label={active ? 'End stream' : 'Close'}
-                  size={44}
-                  onPress={() => void close()}
-                  testID="live-back"
-                />
-              </View>
-            </View>
-            <View style={styles.topCenter} pointerEvents="box-none">
-              <Glass style={styles.timer} tint={statusTint} testID="live-status">
-                <Text style={styles.timerText}>
-                  {status.status === 'idle' ? '' : `${STATUS_LABEL[status.status]}  `}
-                  {formatDuration(active ? (stats?.durationSec ?? 0) : 0)}
-                </Text>
-              </Glass>
-              <View style={styles.chips}>
-                {active ? <Chip text={formatBytes(sentBytes)} testID="live-data" /> : null}
-                {battery ? (
-                  <Chip icon={device?.charging ? 'flash' : 'battery-half'} text={battery} />
-                ) : null}
-                <Chip
-                  text={`${QUALITY_PRESETS[quality].badge} ${config.fps} FPS`}
-                  testID="live-quality"
-                />
-                <Chip text={kbpsText} testID="live-stats" />
-              </View>
-            </View>
-          </>
-        ) : (
-          <>
-            <View style={styles.topSide}>
-              <Pressable
-                onPress={() => void engine.switchCamera()}
-                accessibilityRole="button"
-                accessibilityLabel="Switch camera"
-                testID="live-camera"
-              >
-                <Glass interactive style={styles.camPill}>
-                  <Ionicons name="camera-reverse-outline" size={20} color="#fff" />
-                  <Text style={styles.camText}>CAM</Text>
-                </Glass>
-              </Pressable>
-              {link ? (
-                <RoundIcon
-                  icon="share-outline"
-                  label="Share watch link"
-                  size={44}
-                  onPress={() => void Share.share({ message: link, url: link })}
-                  testID="live-share"
-                />
-              ) : null}
-            </View>
-
-            <View style={styles.topCenter} pointerEvents="box-none">
-              <Glass style={styles.timer} tint={statusTint} testID="live-status">
-                <Text style={styles.timerText}>
-                  {status.status === 'idle' ? '' : `${STATUS_LABEL[status.status]}  `}
-                  {formatDuration(active ? (stats?.durationSec ?? 0) : 0)}
-                </Text>
-              </Glass>
-              <View style={styles.chips}>
-                {active ? <Chip text={formatBytes(sentBytes)} testID="live-data" /> : null}
-                {battery ? (
-                  <Chip icon={device?.charging ? 'flash' : 'battery-half'} text={battery} />
-                ) : null}
-                <Chip
-                  text={`${QUALITY_PRESETS[quality].badge} ${config.fps} FPS`}
-                  testID="live-quality"
-                />
-                <Chip text={kbpsText} testID="live-stats" />
-              </View>
-            </View>
-
-            <View style={[styles.topSide, { justifyContent: 'flex-end' }]}>
-              <RoundIcon
-                icon="football-outline"
-                label="Match"
-                size={44}
-                onPress={() => setPanel(panel === 'match' ? null : 'match')}
-                active={panel === 'match'}
-              />
-              <RoundIcon
-                icon="layers"
-                label="Overlays"
-                size={44}
-                badge={String(shown)}
-                onPress={() => setPanel(panel === 'overlays' ? null : 'overlays')}
-                active={panel === 'overlays'}
-                testID="live-overlays"
-              />
-              <RoundIcon
-                icon="close"
-                label={active ? 'End stream' : 'Close'}
-                size={44}
-                onPress={() => void close()}
-                testID="live-back"
-              />
-            </View>
-          </>
-        )}
-      </View>
+      {/* Top */}
+      {narrow ? (
+        <View style={[styles.topNarrow, { top: topY, ...side }]} pointerEvents="box-none">
+          <View style={styles.topRow} pointerEvents="box-none">
+            {timer}
+            {topButtons}
+          </View>
+          {chips}
+        </View>
+      ) : (
+        <>
+          <View style={[styles.topLeft, { top: topY, left: side.left }]} pointerEvents="box-none">
+            {chips}
+          </View>
+          <View style={[styles.topCenter, { top: topY }]} pointerEvents="box-none">
+            {timer}
+          </View>
+          <View
+            style={[styles.topRight, { top: topY, right: side.right }]}
+            pointerEvents="box-none"
+          >
+            {topButtons}
+          </View>
+        </>
+      )}
 
       {/* Messages */}
       <View
         style={[
           styles.messages,
           {
-            top: insets.top + topRows + 50,
-            left: insets.left + (narrow ? spacing.md : 96),
-            right: insets.right + (narrow ? spacing.md : 96),
+            top: topY + topH + spacing.sm,
+            left: insets.left + (narrow ? spacing.md : 120),
+            right: insets.right + (narrow ? spacing.md : 120),
           },
         ]}
         pointerEvents="box-none"
@@ -354,14 +293,6 @@ export default function LiveScreen() {
                   }
                 : undefined
             }
-          />
-        ) : null}
-        {undo ? (
-          <Note
-            level="info"
-            text={`New match: score 0 - 0 and clock reset (was ${undo.homeScore} - ${undo.awayScore}).`}
-            testID="live-new-match"
-            action={{ label: 'Undo', onPress: undoNewMatch, testID: 'live-new-match-undo' }}
           />
         ) : null}
         {status.status === 'reconnecting' ? (
@@ -385,125 +316,110 @@ export default function LiveScreen() {
         ) : null}
       </View>
 
-      {/* Clock, match menu, scores: only with a score on air; drag the grip to move them. */}
+      {/* Match buttons: only with a score on air; drag the grip to move them. */}
       <MatchColumn
         bounds={{
-          left: insets.left + spacing.md,
-          top: insets.top + topRows,
-          right: win.width - insets.right - spacing.md,
-          bottom: win.height - insets.bottom - spacing.sm,
+          left: side.left,
+          top: topY + topH,
+          right: win.width - side.right,
+          bottom: win.height - bottomY - (narrow ? barH + spacing.sm : 0),
         }}
         compact={compact}
-        tiny={win.height < 360}
         onMore={() => setPanel(panel === 'match' ? null : 'match')}
       />
 
-      {/* Right: zoom */}
+      {/* Zoom: bottom right (on its side) or standing on the right above the bar (upright). */}
       <View
         style={[
-          styles.side,
-          {
-            right: insets.right + spacing.md,
-            top: insets.top + topRows,
-            bottom: insets.bottom + (narrow ? 150 : spacing.sm),
-            alignItems: 'flex-end',
-          },
+          narrow ? styles.zoomColumn : styles.zoomRow,
+          narrow
+            ? { right: side.right, bottom: bottomY + barH + spacing.md }
+            : { right: side.right, bottom: bottomY + (barH - btn) / 2 },
         ]}
         pointerEvents="box-none"
       >
         <RoundIcon
-          icon="add"
-          label="Zoom in"
-          size={compact ? 40 : 46}
-          onPress={() => changeZoom(zoom + ZOOM_STEP)}
-          testID="live-zoom-in"
+          icon={narrow ? 'add' : 'remove'}
+          label={narrow ? 'Zoom in' : 'Zoom out'}
+          size={btn - 6}
+          onPress={() => changeZoom(zoom + (narrow ? ZOOM_STEP : -ZOOM_STEP))}
+          testID={narrow ? 'live-zoom-in' : 'live-zoom-out'}
         />
         <Pressable
           onPress={() => changeZoom(1)}
           accessibilityRole="button"
           accessibilityLabel="Reset zoom"
           testID="live-zoom"
-          style={styles.zoomDot}
+          style={styles.zoomPill}
         >
           <Text style={styles.zoomText}>{zoom.toFixed(1)}x</Text>
         </Pressable>
         <RoundIcon
-          icon="remove"
-          label="Zoom out"
-          size={compact ? 40 : 46}
-          onPress={() => changeZoom(zoom - ZOOM_STEP)}
-          testID="live-zoom-out"
+          icon={narrow ? 'remove' : 'add'}
+          label={narrow ? 'Zoom out' : 'Zoom in'}
+          size={btn - 6}
+          onPress={() => changeZoom(zoom + (narrow ? -ZOOM_STEP : ZOOM_STEP))}
+          testID={narrow ? 'live-zoom-out' : 'live-zoom-in'}
         />
       </View>
 
-      {/* Bottom: overlay chips + controls */}
+      {/* Bottom centre: flash, mic, GO LIVE, camera switch */}
       <View
-        style={[
-          styles.bottom,
-          {
-            bottom: insets.bottom + spacing.sm,
-            left: insets.left + (narrow ? spacing.sm : 96),
-            right: insets.right + (narrow ? spacing.sm : 76),
-            gap: compact ? 6 : spacing.sm,
-          },
-        ]}
+        style={[styles.bottom, { bottom: bottomY, height: barH, ...side }]}
         pointerEvents="box-none"
       >
-        <OverlayChips />
-        <View style={[styles.controls, win.width < 400 && { gap: spacing.sm }]}>
-          <RoundIcon
-            icon="flashlight-outline"
-            label={torch ? 'Flash off' : 'Flash on'}
-            size={btn}
-            active={torch}
-            onPress={toggleTorch}
-            testID="live-torch"
-          />
-          <RoundIcon
-            icon={muted ? 'mic-off' : 'mic'}
-            label={muted ? 'Unmute' : 'Mute'}
-            size={btn}
-            onPress={toggleMute}
-            danger={muted}
-            testID="live-mute"
-          />
-          {active ? (
-            <Pressable
-              onPress={() => void stop()}
-              style={[styles.go, compact && styles.goCompact, styles.stop]}
-              accessibilityLabel="End stream"
-              testID="live-stop"
-            >
-              <View style={styles.stopSquare} />
-            </Pressable>
-          ) : (
-            <Pressable
-              onPress={() => void goLive()}
-              disabled={!target || starting}
-              style={[
-                styles.go,
-                compact && styles.goCompact,
-                (!target || starting) && { opacity: 0.5 },
-              ]}
-              accessibilityLabel="Go live"
-              testID="live-go"
-            >
-              <Text style={styles.goText}>{starting ? '…' : 'GO\nLIVE'}</Text>
-            </Pressable>
-          )}
-          <RoundIcon
-            icon="camera-reverse-outline"
-            label="Switch camera"
-            size={btn}
-            onPress={() => void engine.switchCamera()}
-          />
-          <RoundIcon
-            icon="create-outline"
-            label="Edit overlays"
-            size={btn}
-            onPress={() => router.push('/overlays')}
-            testID="live-edit-overlays"
-          />
+        <View style={[styles.controls, { gap }]} pointerEvents="box-none">
+          <View
+            style={[styles.controlsSide, styles.controlsLeft, { gap }]}
+            pointerEvents="box-none"
+          >
+            <RoundIcon
+              icon="flashlight-outline"
+              label={torch ? 'Flash off' : 'Flash on'}
+              size={btn}
+              active={torch}
+              onPress={toggleTorch}
+              testID="live-torch"
+            />
+            <MicButton muted={muted} size={btn} onPress={toggleMute} />
+          </View>
+          <View style={[styles.goRing, compact && styles.goRingCompact]}>
+            {active ? (
+              <Pressable
+                onPress={() => void stop()}
+                style={[styles.go, compact && styles.goCompact, styles.stop]}
+                accessibilityLabel="End stream"
+                testID="live-stop"
+              >
+                <View style={styles.stopSquare} />
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={() => void goLive()}
+                disabled={!target || starting}
+                style={[
+                  styles.go,
+                  compact && styles.goCompact,
+                  (!target || starting) && { opacity: 0.5 },
+                ]}
+                accessibilityLabel="Go live"
+                testID="live-go"
+              >
+                <Text style={[styles.goText, compact && styles.goTextCompact]}>
+                  {starting ? '…' : 'GO\nLIVE'}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+          <View style={[styles.controlsSide, { gap }]} pointerEvents="box-none">
+            <RoundIcon
+              icon="camera-reverse-outline"
+              label="Switch camera"
+              size={btn}
+              onPress={() => void engine.switchCamera()}
+              testID="live-camera"
+            />
+          </View>
         </View>
       </View>
 
@@ -529,7 +445,7 @@ export default function LiveScreen() {
 function Chip({ text, icon, testID }: { text: string; icon?: IconName; testID?: string }) {
   return (
     <Glass style={styles.chip} testID={testID}>
-      {icon ? <Ionicons name={icon} size={13} color="#FFD60A" /> : null}
+      {icon ? <Ionicons name={icon} size={14} color="#FFD60A" /> : null}
       <Text style={styles.chipText} numberOfLines={1}>
         {text}
       </Text>
@@ -537,78 +453,78 @@ function Chip({ text, icon, testID }: { text: string; icon?: IconName; testID?: 
   );
 }
 
-/**
- * One small button per overlay: tap to put the whole overlay (all its items) on air (red) or take
- * it off. ⚠ marks an overlay with an item that failed to capture; long-press shows why.
- */
-function OverlayChips() {
-  const overlays = useOverlayStore((s) => s.groups);
-  const toggle = useOverlayStore((s) => s.toggleGroup);
-  const errors = useOverlayImageStore((s) => s.errors);
-  if (overlays.length === 0) return null;
+/** Mic on/off; while on, green fills it from the bottom as loud as the microphone hears. */
+function MicButton({
+  muted,
+  size,
+  onPress,
+}: {
+  muted: boolean;
+  size: number;
+  onPress: () => void;
+}) {
+  const level = useEngineStore((s) => s.audioLevel);
+  const [fill] = useState(() => new Animated.Value(0));
+  const shownLevel = muted ? 0 : level;
+  useEffect(() => {
+    Animated.timing(fill, {
+      toValue: shownLevel,
+      duration: 110,
+      useNativeDriver: false,
+    }).start();
+  }, [fill, shownLevel]);
+  const height = fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.ovChips}
-      style={styles.ovChipsScroll}
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={muted ? 'Unmute' : 'Mute'}
+      testID="live-mute"
+      style={({ pressed }) => pressed && { opacity: 0.75, transform: [{ scale: 0.96 }] }}
     >
-      {[...overlays].reverse().map((o) => {
-        const problems = o.items.flatMap((it) => {
-          const err = errors[it.id];
-          return err ? [`${it.name}: ${err}`] : [];
-        });
-        const problem = problems.length ? problems.join('\n') : undefined;
-        return (
-          <Pressable
-            key={o.id}
-            onPress={() => toggle(o.id)}
-            onLongPress={() => {
-              if (problem) Alert.alert(o.name, problem);
-            }}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: o.visible }}
-            accessibilityLabel={`${o.visible ? 'Hide' : 'Show'} ${o.name}`}
-            accessibilityHint={problem}
-            testID={`live-chip-${o.name}`}
-            style={({ pressed }) => [
-              styles.ovChip,
-              o.visible && styles.ovChipOn,
-              pressed && { opacity: 0.7 },
-            ]}
-          >
-            <Text style={[styles.ovChipText, o.visible && { color: '#fff' }]} numberOfLines={1}>
-              {problem ? '⚠ ' : ''}
-              {o.name.toUpperCase()}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
+      <Glass
+        interactive
+        tint={muted ? 'rgba(255,31,31,0.75)' : undefined}
+        style={[styles.mic, { width: size, height: size, borderRadius: size / 2 }]}
+      >
+        {muted ? null : (
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.micFill, { height }]}
+            testID="live-mic-level"
+          />
+        )}
+        <Ionicons name={muted ? 'mic-off' : 'mic'} size={size * 0.46} color="#fff" />
+      </Glass>
+    </Pressable>
   );
 }
 
+/** "#RRGGBB" with some transparency, so the picture shows through the match buttons. */
+function seeThrough(hex: string, alpha: number): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1]!, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
 /**
- * Clock, match menu and one score button per team. Shown only while the stream shows a score
- * (an on-air overlay with a scoreboard or score HTML), so they always go together; the column can
- * be dragged anywhere by its grip and remembers where.
+ * Clock start/pause, one score button per team and the match menu, bottom-left. Shown only while
+ * the stream shows a score (an on-air overlay with a scoreboard or score HTML), so they always go
+ * together; drag the small grip to move them anywhere (remembered), long-press it to put back.
  */
 function MatchColumn({
   bounds,
   onMore,
   compact,
-  tiny = false,
 }: {
   bounds: PanelBounds;
   onMore: () => void;
   compact: boolean;
-  /** Very short screens: the two score buttons side by side. */
-  tiny?: boolean;
 }) {
   const onAir = useOverlayStore((s) => scoreOnAir(s.groups));
   const matchPos = useLiveSettingsStore((s) => s.matchPos);
   const setMatchPos = useLiveSettingsStore((s) => s.setMatchPos);
-  const small = compact ? styles.roundCompact : null;
   const setup = useMatchStore((s) => s.setup);
   const match = useMatchStore();
   // The live score buttons wear the scoreboard's team colours.
@@ -637,12 +553,12 @@ function MatchColumn({
     sb?.kind === 'scoreboard' && sb.style === 'otsv'
       ? otsvSettings(sb).homeName || shown.home.code
       : shown.home.code;
-  const now = useNow(match.clock.running ? 250 : null);
-  const clock = formatClock(match.period, elapsedMs(match.clock, now), setup.halfLengthMin);
   if (!onAir) return null;
+  const size = compact ? 48 : 58;
   return (
     <DraggablePanel
       pos={matchPos}
+      defaultPos={{ x: 0, y: 1 }}
       onMove={setMatchPos}
       bounds={bounds}
       gap={compact ? spacing.sm : spacing.md}
@@ -653,29 +569,16 @@ function MatchColumn({
         accessibilityRole="button"
         accessibilityLabel={match.clock.running ? 'Pause clock' : 'Start clock'}
         testID="live-clock-toggle"
-        style={styles.clockRow}
+        style={({ pressed }) => [
+          styles.round,
+          { width: size, height: size, borderRadius: size / 2 },
+          { backgroundColor: 'rgba(255,31,31,0.82)' },
+          pressed && { transform: [{ scale: 0.94 }] },
+        ]}
       >
-        <View style={[styles.round, small, { backgroundColor: colors.accent }]}>
-          <Ionicons name={match.clock.running ? 'pause' : 'play'} size={24} color="#fff" />
-        </View>
-        <Glass style={styles.clockPill}>
-          <Text style={styles.clockText} testID="live-clock">
-            {clock.main}
-            {clock.extra ? <Text style={styles.extra}> {clock.extra}</Text> : null}
-          </Text>
-          <Text style={styles.periodText}>{match.period}</Text>
-        </Glass>
+        <Ionicons name={match.clock.running ? 'pause' : 'play'} size={size * 0.42} color="#fff" />
       </Pressable>
-      <Pressable
-        onPress={onMore}
-        accessibilityRole="button"
-        accessibilityLabel="Match settings"
-        testID="live-match-more"
-        style={[styles.round, small, { backgroundColor: '#FFD60A' }]}
-      >
-        <Ionicons name="megaphone" size={22} color="#000" />
-      </Pressable>
-      <View style={tiny ? styles.scoreRow : { gap: compact ? spacing.sm : spacing.md }}>
+      <View style={[styles.scoreRow, compact && { gap: spacing.sm }]}>
         <ScoreButton
           side="home"
           code={homeCode}
@@ -683,7 +586,7 @@ function MatchColumn({
           fg={sbColors.homeText}
           score={match.homeScore}
           onChange={match.changeScore}
-          compact={compact}
+          size={size}
         />
         <ScoreButton
           side="away"
@@ -692,8 +595,22 @@ function MatchColumn({
           fg={sbColors.awayText}
           score={match.awayScore}
           onChange={match.changeScore}
-          compact={compact}
+          size={size}
         />
+        <Pressable
+          onPress={onMore}
+          accessibilityRole="button"
+          accessibilityLabel="Match settings"
+          testID="live-match-more"
+          style={({ pressed }) => [
+            styles.round,
+            { width: size, height: size, borderRadius: size / 2 },
+            { backgroundColor: 'rgba(255,214,10,0.88)' },
+            pressed && { transform: [{ scale: 0.94 }] },
+          ]}
+        >
+          <Ionicons name="megaphone" size={size * 0.4} color="#000" />
+        </Pressable>
       </View>
     </DraggablePanel>
   );
@@ -707,7 +624,7 @@ function ScoreButton({
   fg,
   score,
   onChange,
-  compact,
+  size,
 }: {
   side: Side;
   code: string;
@@ -715,7 +632,7 @@ function ScoreButton({
   fg: string;
   score: number;
   onChange: (side: Side, delta: number) => void;
-  compact: boolean;
+  size: number;
 }) {
   return (
     <Pressable
@@ -727,15 +644,17 @@ function ScoreButton({
       testID={`live-${side}-plus`}
       style={({ pressed }) => [
         styles.scoreBtn,
-        compact && styles.roundCompact,
-        { backgroundColor: bg },
+        { width: size, height: size * 1.12, backgroundColor: seeThrough(bg, 0.72) },
         pressed && { transform: [{ scale: 0.94 }] },
       ]}
     >
       <Text style={[styles.scoreCode, { color: fg }]} numberOfLines={1}>
         {code.slice(0, 1)}
       </Text>
-      <Text style={[styles.scoreNum, { color: fg }]} testID={`live-score-${side}`}>
+      <Text
+        style={[styles.scoreNum, { color: fg, fontSize: size * 0.48 }]}
+        testID={`live-score-${side}`}
+      >
         {score}
       </Text>
     </Pressable>
@@ -907,38 +826,38 @@ function formatBytes(bytes: number): string {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
-  top: {
-    position: 'absolute',
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-  },
-  topSide: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  scoreRow: { flexDirection: 'row', gap: spacing.sm },
-  topNarrow: { flexDirection: 'column', alignItems: 'stretch' },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  topCenter: { alignItems: 'center', gap: 6, flexShrink: 1 },
-  camPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 44,
-    paddingHorizontal: 14,
-    borderRadius: 22,
-  },
-  camText: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  timer: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 7 },
-  timerText: { color: '#fff', fontSize: 17, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 },
+  topLeft: { position: 'absolute' },
+  topCenter: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  topRight: { position: 'absolute' },
+  topNarrow: { position: 'absolute', gap: spacing.sm },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topButtons: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, maxWidth: 340 },
+  chipsNarrow: { maxWidth: undefined },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    gap: 5,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    height: 32,
   },
-  chipText: { color: '#fff', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  chipText: { color: '#fff', fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  timer: {
+    borderRadius: 22,
+    paddingHorizontal: 18,
+    height: 44,
+    justifyContent: 'center',
+    flexShrink: 1,
+  },
+  timerText: {
+    color: '#fff',
+    fontSize: 24,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+    fontVariant: ['tabular-nums'],
+  },
+  timerTextCompact: { fontSize: 19 },
   messages: { position: 'absolute', alignItems: 'center', gap: spacing.xs },
   note: { borderRadius: 8, paddingHorizontal: spacing.sm, paddingVertical: 6, maxWidth: 460 },
   noteWarn: { backgroundColor: 'rgba(90,67,16,0.95)' },
@@ -953,81 +872,53 @@ const styles = StyleSheet.create({
   },
   noteActionText: { color: '#fff', fontSize: 13, fontWeight: '700' },
   noteText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  side: {
+  round: { alignItems: 'center', justifyContent: 'center' },
+  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  scoreBtn: { borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  scoreCode: { fontSize: 13, fontWeight: '900', lineHeight: 15 },
+  scoreNum: { fontWeight: '900', fontVariant: ['tabular-nums'] },
+  zoomRow: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  zoomColumn: { position: 'absolute', alignItems: 'center', gap: spacing.sm },
+  zoomPill: {
+    minWidth: 62,
+    height: 34,
+    paddingHorizontal: 10,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderColor: '#FFD60A',
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  zoomText: { color: '#FFD60A', fontSize: 15, fontWeight: '900' },
+  bottom: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, width: '100%' },
+  // Equal halves either side of GO LIVE, so it sits exactly in the middle.
+  controlsSide: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  controlsLeft: { justifyContent: 'flex-end' },
+  mic: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  micFill: {
     position: 'absolute',
-    justifyContent: 'center',
-    alignItems: 'flex-start',
-    gap: spacing.md,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(52,199,89,0.85)',
   },
-  round: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  roundCompact: { width: 44, height: 44, borderRadius: 22 },
-  clockRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  clockPill: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  clockText: { color: '#fff', fontSize: 20, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  extra: { color: colors.warn, fontSize: 15 },
-  periodText: { color: colors.warn, fontSize: 13, fontWeight: '900' },
-  scoreBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.7)',
-  },
-  scoreCode: { fontSize: 12, fontWeight: '900', lineHeight: 14 },
-  scoreNum: { fontSize: 22, fontWeight: '900', lineHeight: 24, fontVariant: ['tabular-nums'] },
-  zoomDot: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: 'rgba(255,255,255,0.92)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  zoomText: { color: '#000', fontSize: 13, fontWeight: '800' },
-  bottom: { position: 'absolute', gap: spacing.sm, alignItems: 'center' },
-  // Scrolls inside the space between the side columns; centred while it fits.
-  ovChipsScroll: { flexGrow: 0, alignSelf: 'stretch' },
-  ovChips: { gap: 6, paddingHorizontal: 2, flexGrow: 1, justifyContent: 'center' },
-  ovChip: {
-    paddingHorizontal: 12,
-    height: 30,
-    borderRadius: 8,
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
-    maxWidth: 180,
-  },
-  ovChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  ovChipText: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '800' },
-  controls: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  goRing: { padding: 7, borderRadius: 999, backgroundColor: 'rgba(255,31,31,0.28)' },
+  goRingCompact: { padding: 5 },
   go: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 74,
+    height: 74,
+    borderRadius: 37,
     backgroundColor: colors.accent,
-    borderWidth: 4,
+    borderWidth: 3,
     borderColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  goCompact: { width: 62, height: 62, borderRadius: 31, borderWidth: 3 },
-  goText: { color: '#fff', fontWeight: '900', fontSize: 15, textAlign: 'center', lineHeight: 17 },
+  goCompact: { width: 60, height: 60, borderRadius: 30 },
+  goText: { color: '#fff', fontWeight: '900', fontSize: 17, textAlign: 'center', lineHeight: 19 },
+  goTextCompact: { fontSize: 14, lineHeight: 16 },
   stop: { backgroundColor: 'rgba(0,0,0,0.5)' },
   stopSquare: { width: 28, height: 28, borderRadius: 6, backgroundColor: colors.accent },
   panel: {

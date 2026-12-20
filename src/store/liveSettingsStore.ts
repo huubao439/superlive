@@ -40,7 +40,7 @@ export const useLiveSettingsStore = create<LiveSettingsState>()(
     }),
     {
       name: 'superlive.liveSettings',
-      version: 2,
+      version: 3,
       storage: persistStorage,
       partialize: (s) => ({
         quality: s.quality,
@@ -49,10 +49,12 @@ export const useLiveSettingsStore = create<LiveSettingsState>()(
         source: s.source,
         matchPos: s.matchPos,
       }),
-      // v1 stored "720p30"-style ids with the frame rate baked in.
+      // v1 stored "720p30"-style ids with the frame rate baked in. v3: the live screen's layout
+      // changed (match buttons bottom-left), so a saved spot from before is dropped.
       migrate: (persisted, version) => {
-        const p = (persisted ?? {}) as Record<string, unknown>;
-        if (version < 2) return { ...p, quality: migrateQualityId(p.quality), fps: 30 };
+        let p = (persisted ?? {}) as Record<string, unknown>;
+        if (version < 2) p = { ...p, quality: migrateQualityId(p.quality), fps: 30 };
+        if (version < 3) p = { ...p, matchPos: null };
         return p;
       },
     },

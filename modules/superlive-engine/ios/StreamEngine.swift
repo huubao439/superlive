@@ -66,6 +66,8 @@ final class StreamEngine {
   // Preview watchdog: notices when camera frames or finished frames stop and restarts the camera.
   private let outputFrames = FrameClock(track: UInt8.max)
   private let cameraFrames = FrameClock(track: 0)
+  /// Microphone level for the mic button ("onAudioLevel").
+  private let audioMeter = AudioMeter()
   private var watchdogTask: Task<Void, Never>?
   private var stallAttempts = 0
   private var isRecovering = false
@@ -81,9 +83,13 @@ final class StreamEngine {
     Task { @ScreenActor [mixer, compositor] in
       compositor.attach(to: mixer.screen)
     }
-    Task { [mixer, outputFrames, cameraFrames] in
+    audioMeter.setOnLevel { level in
+      Task { @MainActor in StreamEngine.shared.emit?("onAudioLevel", ["level": level]) }
+    }
+    Task { [mixer, outputFrames, cameraFrames, audioMeter] in
       await mixer.addOutput(outputFrames)
       await mixer.addOutput(cameraFrames)
+      await mixer.addOutput(audioMeter)
     }
     observeLifecycle()
     observeDevice()
@@ -341,6 +347,36 @@ final class StreamEngine {
       guard let device = unit.device else { return }
       try device.lockForConfiguration()
       device.videoZoomFactor = max(1, min(CGFloat(level), device.activeFormat.videoMaxZoomFactor))
+      device.unlockForConfiguration()
+    }
+  }
+
+  /// Tap to focus: focus and exposure follow the point (x, y: 0...1 of the frame as shown, top-left
+  /// origin). AVFoundation's point of interest is in sensor coordinates: (0,0) top-left with the
+  /// phone in landscape, home button on the right, so a portrait frame is rotated, and the front
+  /// camera's picture is shown mirrored.
+  func setFocusPoint(x: Double, y: Double) async {
+    let portrait = config?.orientation == "portrait"
+    let front = cameraPosition == .front
+    let sx = front ? 1 - x : x
+    let point = portrait ? CGPoint(x: y, y: 1 - sx) : CGPoint(x: sx, y: y)
+    try? await mixer.configuration(video: 0) { unit in
+      guard let device = unit.device else { return }
+      try device.lockForConfiguration()
+      if device.isFocusPointOfInterestSupported {
+        device.focusPointOfInterest = point
+        if device.isFocusModeSupported(.continuousAutoFocus) {
+          device.focusMode = .continuousAutoFocus
+        } else if device.isFocusModeSupported(.autoFocus) {
+          device.focusMode = .autoFocus
+        }
+      }
+      if device.isExposurePointOfInterestSupported {
+        device.exposurePointOfInterest = point
+        if device.isExposureModeSupported(.continuousAutoExposure) {
+          device.exposureMode = .continuousAutoExposure
+        }
+      }
       device.unlockForConfiguration()
     }
   }

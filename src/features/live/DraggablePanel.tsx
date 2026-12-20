@@ -7,8 +7,10 @@ export type PanelPos = { x: number; y: number };
 export type PanelBounds = { left: number; top: number; right: number; bottom: number };
 
 type Props = {
-  /** Saved top-left corner as fractions of the bounds; null = default place (left, centred). */
+  /** Saved top-left corner as fractions of the bounds; null = `defaultPos`. */
   pos: PanelPos | null;
+  /** Where the panel sits until moved, as fractions of the bounds (default: left, centred). */
+  defaultPos?: PanelPos;
   onMove: (pos: PanelPos | null) => void;
   bounds: PanelBounds;
   gap: number;
@@ -32,8 +34,8 @@ function placeOf(props: Props, size: Size) {
   const { bounds: b, pos } = props;
   const spanW = Math.max(0, b.right - b.left - size.w);
   const spanH = Math.max(0, b.bottom - b.top - size.h);
-  if (!pos) return { left: b.left, top: b.top + spanH / 2 };
-  return { left: b.left + clamp(pos.x, 0, 1) * spanW, top: b.top + clamp(pos.y, 0, 1) * spanH };
+  const p = pos ?? props.defaultPos ?? { x: 0, y: 0.5 };
+  return { left: b.left + clamp(p.x, 0, 1) * spanW, top: b.top + clamp(p.y, 0, 1) * spanH };
 }
 
 function createResponder(ctx: Ctx) {
@@ -125,7 +127,7 @@ export function DraggablePanel(props: Props) {
         hitSlop={8}
         testID={testID ? `${testID}-grip` : undefined}
       >
-        <Ionicons name="move" size={18} color="#fff" />
+        <Ionicons name="move" size={13} color="rgba(255,255,255,0.85)" />
       </View>
       {children}
     </View>
@@ -135,14 +137,12 @@ export function DraggablePanel(props: Props) {
 const styles = StyleSheet.create({
   panel: { position: 'absolute', alignItems: 'flex-start' },
   grip: {
-    width: 50,
-    height: 26,
-    borderRadius: 13,
+    width: 34,
+    height: 18,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: 'rgba(0,0,0,0.3)',
   },
   gripActive: { backgroundColor: 'rgba(255,31,31,0.85)' },
 });
