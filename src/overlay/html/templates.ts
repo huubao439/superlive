@@ -1,3 +1,5 @@
+import { mark } from '../../i18n';
+
 /**
  * Starting points for HTML overlays. Each is plain HTML + CSS sized in 1080p frame pixels, with
  * {{placeholders}} for live data. Users edit them freely or paste their own.
@@ -14,8 +16,8 @@ export type HtmlTemplate = {
 export const HTML_TEMPLATES: HtmlTemplate[] = [
   {
     id: 'score-bug',
-    name: 'Score bug',
-    description: 'Compact score + clock, top corner',
+    name: mark('Score bug'),
+    description: mark('Compact score + clock, top corner'),
     width: 620,
     height: 96,
     html: `<style>
@@ -38,8 +40,8 @@ export const HTML_TEMPLATES: HtmlTemplate[] = [
   },
   {
     id: 'lower-third',
-    name: 'Lower third',
-    description: 'Title strip for the bottom of the frame',
+    name: mark('Lower third'),
+    description: mark('Title strip for the bottom of the frame'),
     width: 1100,
     height: 150,
     html: `<style>
@@ -60,8 +62,8 @@ export const HTML_TEMPLATES: HtmlTemplate[] = [
   },
   {
     id: 'big-scoreboard',
-    name: 'Big scoreboard',
-    description: 'Wide centred bar with team names',
+    name: mark('Big scoreboard'),
+    description: mark('Wide centred bar with team names'),
     width: 1200,
     height: 170,
     html: `<style>
@@ -89,8 +91,8 @@ export const HTML_TEMPLATES: HtmlTemplate[] = [
   },
   {
     id: 'blank',
-    name: 'Blank',
-    description: 'Start from an empty box',
+    name: mark('Blank'),
+    description: mark('Start from an empty box'),
     width: 800,
     height: 200,
     html: `<style>

@@ -5,6 +5,7 @@ import { ColorPicker, Field } from '../../components/ui';
 import type { Team } from '../../overlay/types';
 import { useMatchStore, type Side } from '../../store/matchStore';
 import { colors, spacing } from '../../theme';
+import { useT } from '../../i18n';
 
 /**
  * One team's name, code, colour and logo; `wide` puts the colours in a second column. Edits go to
@@ -25,6 +26,7 @@ export function TeamFields({
   /** Where edits go; default: the Teams screen (match setup). */
   onChange?: (patch: Partial<Team>) => void;
 }) {
+  const t = useT();
   const updateTeam = useMatchStore((s) => s.updateTeam);
   const set = (patch: Partial<Team>) => (onChange ? onChange(patch) : updateTeam(side, patch));
   const pickLogo = async () => {
@@ -32,19 +34,19 @@ export function TeamFields({
     if (img) set({ logoUri: img.uri });
   };
   const colour = (
-    <ColorPicker label="Colour" value={team.color} onChange={(color) => set({ color })} />
+    <ColorPicker label={t('Colour')} value={team.color} onChange={(color) => set({ color })} />
   );
   return (
     <View style={styles.team}>
       {hideTitle ? null : (
-        <Text style={styles.teamTitle}>{side === 'home' ? 'Home team' : 'Away team'}</Text>
+        <Text style={styles.teamTitle}>{side === 'home' ? t('Home team') : t('Away team')}</Text>
       )}
       <View style={wide ? styles.columns : styles.team}>
         <View style={wide ? styles.column : styles.team}>
           <View style={styles.row}>
             <View style={{ flex: 3 }}>
               <Field
-                label="Name"
+                label={t('Name')}
                 value={team.name}
                 onChangeText={(name) => set({ name })}
                 testID={`team-${side}-name`}
@@ -53,7 +55,7 @@ export function TeamFields({
             {/* Room for 5 letters (e.g. STB2) on any phone width. */}
             <View style={{ flex: 1, minWidth: 96 }}>
               <Field
-                label="Code"
+                label={t('Code')}
                 value={team.code}
                 maxLength={5}
                 autoCapitalize="characters"
@@ -67,7 +69,7 @@ export function TeamFields({
             uri={team.logoUri}
             onPick={() => void pickLogo()}
             onClear={() => set({ logoUri: null })}
-            label="Team logo"
+            label={t('Team logo')}
             testID={`team-${side}-logo`}
           />
         </View>

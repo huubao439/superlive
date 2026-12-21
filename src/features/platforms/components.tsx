@@ -18,6 +18,7 @@ import { ChoiceCard, Fab, Page, RedSwitch, ScreenHeader, kitStyles } from '../..
 import { Button, Field } from '../../components/ui';
 import type { Platform } from '../../stream/destinations';
 import { colors, radius, spacing } from '../../theme';
+import { t, useT } from '../../i18n';
 
 export const PLATFORM_COLORS: Record<Platform, string> = {
   youtube: '#FF0000',
@@ -76,6 +77,7 @@ export function SignInChoices({
   error?: string | null;
   testIDPrefix: string;
 }) {
+  const t = useT();
   // Fits without scrolling: compact cards on short screens, side by side on its side.
   const win = useWindowDimensions();
   const wide = win.width > win.height && win.width >= 560;
@@ -87,7 +89,7 @@ export function SignInChoices({
         <ChoiceCard
           compact={short}
           style={wide ? { flex: 1 } : undefined}
-          label={busy ? 'Signing in…' : `Login to ${title}`}
+          label={busy ? t('Signing in…') : t('Login to {title}', { title })}
           icon={PLATFORM_ICONS[platform]}
           color={PLATFORM_COLORS[platform]}
           onPress={onSignIn}
@@ -98,7 +100,7 @@ export function SignInChoices({
         <ChoiceCard
           compact={short}
           style={wide ? { flex: 1 } : undefined}
-          label="Stream with Stream Key"
+          label={t('Stream with Stream Key')}
           icon="key-outline"
           color="#3B82F6"
           onPress={onStreamKey}
@@ -157,18 +159,19 @@ export function EventsPage({
   children: React.ReactNode;
   testIDPrefix: string;
 }) {
+  const t = useT();
   return (
     <View style={{ flex: 1 }}>
       <Page
         header={
           <ScreenHeader
-            title="Events"
+            title={t('Events')}
             right={
               <>
                 <Pressable
                   onPress={onRefresh}
                   hitSlop={10}
-                  accessibilityLabel="Refresh"
+                  accessibilityLabel={t('Refresh')}
                   testID={`${testIDPrefix}-refresh`}
                 >
                   {loading ? (
@@ -236,6 +239,7 @@ export function EventRow({
   onDelete?: () => void;
   testID?: string;
 }) {
+  const t = useT();
   return (
     <View style={styles.event}>
       <Pressable
@@ -251,11 +255,11 @@ export function EventRow({
           ) : (
             <Ionicons name="football-outline" size={30} color="#3A3A3C" />
           )}
-          {live ? <Text style={styles.liveTag}>LIVE</Text> : null}
+          {live ? <Text style={styles.liveTag}>{t('LIVE')}</Text> : null}
         </View>
         <View style={styles.eventText}>
           <Text style={styles.eventTitle} numberOfLines={2}>
-            {title || '(untitled)'}
+            {title || t('(untitled)')}
           </Text>
           <Text style={styles.eventMeta} numberOfLines={1}>
             {when} • {badge}
@@ -285,7 +289,7 @@ export function formatShort(epochMs: number): string {
   return `${d.getDate()}/${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function formatWhen(epochMs: number | undefined, fallback = 'Starts when you go live') {
+export function formatWhen(epochMs: number | undefined, fallback = t('Starts when you go live')) {
   return epochMs ? formatShort(epochMs) : fallback;
 }
 
@@ -323,13 +327,14 @@ export function ScheduleFields({
   onChange: (v: number | null) => void;
   error?: string;
 }) {
+  const t = useT();
   const [date, setDate] = useState(() => toDate(new Date(value ?? Date.now() + 60 * 60_000)));
   const [time, setTime] = useState(() => toTime(new Date(value ?? Date.now() + 60 * 60_000)));
   const [editing, setEditing] = useState(false);
-  const apply = (d: string, t: string) => {
+  const apply = (d: string, tm: string) => {
     setDate(d);
-    setTime(t);
-    onChange(parseLocalDateTime(d, t) ?? -1);
+    setTime(tm);
+    onChange(parseLocalDateTime(d, tm) ?? -1);
   };
   const quick = (ms: number) => {
     const d = new Date(ms);
@@ -339,7 +344,7 @@ export function ScheduleFields({
   return (
     <View style={styles.group}>
       <View style={styles.groupRow}>
-        <Text style={styles.groupLabel}>Schedule</Text>
+        <Text style={styles.groupLabel}>{t('Schedule')}</Text>
         <RedSwitch
           value={value !== null}
           onChange={(on) => {
@@ -347,7 +352,7 @@ export function ScheduleFields({
             setEditing(on);
           }}
           testID="event-schedule"
-          label="Schedule"
+          label={t('Schedule')}
         />
       </View>
       {value !== null ? (
@@ -357,15 +362,15 @@ export function ScheduleFields({
             onPress={() => setEditing(!editing)}
             accessibilityRole="button"
           >
-            <Text style={styles.groupLabel}>Start time</Text>
-            <Text style={styles.groupValue}>{parsed ? formatShort(parsed) : 'Invalid'}</Text>
+            <Text style={styles.groupLabel}>{t('Start time')}</Text>
+            <Text style={styles.groupValue}>{parsed ? formatShort(parsed) : t('Invalid')}</Text>
           </Pressable>
           {editing ? (
             <View style={styles.schedule}>
               <View style={styles.row}>
                 <View style={{ flex: 1 }}>
                   <Field
-                    label="Date (YYYY-MM-DD)"
+                    label={t('Date (YYYY-MM-DD)')}
                     value={date}
                     onChangeText={(d) => apply(d, time)}
                     testID="event-date"
@@ -373,26 +378,26 @@ export function ScheduleFields({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Field
-                    label="Time (HH:MM)"
+                    label={t('Time (HH:MM)')}
                     value={time}
-                    onChangeText={(t) => apply(date, t)}
+                    onChangeText={(v) => apply(date, v)}
                     testID="event-time"
                   />
                 </View>
               </View>
               <View style={styles.row}>
                 <Button
-                  label="In 30 min"
+                  label={t('In 30 min')}
                   size="sm"
                   onPress={() => quick(Date.now() + 30 * 60_000)}
                 />
                 <Button
-                  label="In 1 hour"
+                  label={t('In 1 hour')}
                   size="sm"
                   onPress={() => quick(Date.now() + 60 * 60_000)}
                 />
                 <Button
-                  label="Tomorrow"
+                  label={t('Tomorrow')}
                   size="sm"
                   onPress={() => quick(Date.now() + 24 * 60 * 60_000)}
                 />
@@ -488,6 +493,7 @@ export function GlassSheet({
   maxHeight?: `${number}%` | number;
   testID?: string;
 }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const win = useWindowDimensions();
   const landscape = win.width > win.height;
@@ -507,7 +513,7 @@ export function GlassSheet({
       behavior={RNPlatform.OS === 'ios' ? 'padding' : undefined}
       pointerEvents="box-none"
     >
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
+      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel={t('Close')} />
       <View style={landscape ? styles.sheetCenter : styles.sheetWrap} pointerEvents="box-none">
         <View style={sheetStyle} testID={testID}>
           {landscape ? null : <View style={styles.sheetHandle} />}
@@ -518,7 +524,7 @@ export function GlassSheet({
             >
               {title}
             </Text>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Close sheet">
+            <Pressable onPress={onClose} hitSlop={10} accessibilityLabel={t('Close sheet')}>
               <Ionicons name="close" size={landscape ? 22 : 26} color="#fff" />
             </Pressable>
           </View>

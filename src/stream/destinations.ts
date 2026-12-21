@@ -1,9 +1,10 @@
+import { mark, t } from '../i18n';
 export type Platform = 'youtube' | 'facebook' | 'custom';
 
 export const PLATFORM_LABELS: Record<Platform, string> = {
   youtube: 'YouTube',
   facebook: 'Facebook',
-  custom: 'Custom RTMP',
+  custom: mark('Custom RTMP'),
 };
 
 /** Known ingest servers. The first one is the default for new destinations. */
@@ -41,16 +42,16 @@ export function validateDestination(
   hasExistingKey: boolean,
 ): DestinationErrors {
   const errors: DestinationErrors = {};
-  if (!draft.name.trim()) errors.name = 'Give it a name';
+  if (!draft.name.trim()) errors.name = t('Give it a name');
   const url = draft.serverUrl.trim();
   if (!/^rtmps?:\/\/[^/\s:]+(:\d+)?(\/\S*)?$/i.test(url)) {
-    errors.serverUrl = 'Must be an rtmp:// or rtmps:// URL';
+    errors.serverUrl = t('Must be an rtmp:// or rtmps:// URL');
   } else if (draft.platform === 'facebook' && !/^rtmps:\/\//i.test(url)) {
-    errors.serverUrl = 'Facebook only accepts RTMPS (rtmps://)';
+    errors.serverUrl = t('Facebook only accepts RTMPS (rtmps://)');
   }
   const key = draft.streamKey.trim();
-  if (!key && !hasExistingKey) errors.streamKey = 'Paste the stream key';
-  else if (/\s/.test(key)) errors.streamKey = 'Stream keys have no spaces';
+  if (!key && !hasExistingKey) errors.streamKey = t('Paste the stream key');
+  else if (/\s/.test(key)) errors.streamKey = t('Stream keys have no spaces');
   return errors;
 }
 

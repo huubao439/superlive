@@ -20,6 +20,7 @@ import { useMatchStore } from '../store/matchStore';
 import { useOverlayStore } from '../store/overlayStore';
 import { bitrateFor, effectiveFps, QUALITY_PRESETS } from '../stream/quality';
 import { colors, radius, spacing } from '../theme';
+import { useT } from '../i18n';
 
 /** Watch link to share before going live, when the platform gives one up front. */
 function watchLink(t: LiveTarget): string | null {
@@ -34,6 +35,7 @@ function startTime(t: LiveTarget): number | null {
 
 /** Stream setup: what goes out (camera or test pattern) and the stream's tools; then Next. */
 export default function SetupScreen() {
+  const t = useT();
   const target = useLiveTargetStore((s) => s.target);
   const { quality, fps, orientation, source, setOrientation, setSource } = useLiveSettingsStore();
   const [sheet, setSheet] = useState<VideoSheet>(null);
@@ -46,13 +48,13 @@ export default function SetupScreen() {
 
   if (!target) {
     return (
-      <Page header={<ScreenHeader title="Stream setup" />}>
-        <Text style={kitStyles.muted}>Choose where to go live first.</Text>
-        <RedButton label="Choose a platform" onPress={() => router.replace('/')} />
+      <Page header={<ScreenHeader title={t('Stream setup')} />}>
+        <Text style={kitStyles.muted}>{t('Choose where to go live first.')}</Text>
+        <RedButton label={t('Choose a platform')} onPress={() => router.replace('/')} />
       </Page>
     );
   }
-  const t = describeTarget(target);
+  const desc = describeTarget(target);
   const link = watchLink(target);
   const when = startTime(target);
   const preset = QUALITY_PRESETS[quality];
@@ -66,14 +68,14 @@ export default function SetupScreen() {
         background="#1A1A1A"
         header={
           <ScreenHeader
-            title={t.title}
+            title={desc.title}
             right={
               <>
                 {link ? (
                   <Pressable
                     onPress={() => void Share.share({ message: link, url: link })}
                     hitSlop={10}
-                    accessibilityLabel="Share watch link"
+                    accessibilityLabel={t('Share watch link')}
                     testID="setup-share"
                   >
                     <Ionicons name="share-outline" size={28} color={colors.text} />
@@ -82,7 +84,7 @@ export default function SetupScreen() {
                 <Pressable
                   onPress={() => router.push('/settings')}
                   hitSlop={10}
-                  accessibilityLabel="Settings"
+                  accessibilityLabel={t('Settings')}
                 >
                   <Ionicons name="settings-outline" size={28} color={colors.text} />
                 </Pressable>
@@ -92,7 +94,7 @@ export default function SetupScreen() {
         }
         footer={
           <RedButton
-            label="Next"
+            label={t('Next')}
             onPress={() => {
               // A new live is a new match (Undo on the live screen), unless a stream is running.
               if (!isStreamActive(useEngineStore.getState().status.status)) {
@@ -118,16 +120,16 @@ export default function SetupScreen() {
               >
                 <View style={styles.statusRow}>
                   <PlatformIcon
-                    platform={t.platform}
+                    platform={desc.platform}
                     size={22}
-                    color={PLATFORM_COLORS[t.platform]}
+                    color={PLATFORM_COLORS[desc.platform]}
                   />
                   <Text style={[styles.statusTitle, short && { fontSize: 18 }]}>
-                    Getting ready to stream
+                    {t('Getting ready to stream')}
                   </Text>
                 </View>
                 <Text style={[styles.statusSub, short && { fontSize: 14 }]} numberOfLines={2}>
-                  {when ? formatLong(when) : t.detail}
+                  {when ? formatLong(when) : desc.detail}
                   {link ? ` · ${link.replace('https://', '')}` : ''}
                 </Text>
               </View>
@@ -135,7 +137,7 @@ export default function SetupScreen() {
                 <SourceRow
                   icon="camera-outline"
                   color="#FFFFFF"
-                  label="Camera"
+                  label={t('Camera')}
                   selected={source === 'camera'}
                   onPress={() => setSource('camera')}
                   testID="source-camera"
@@ -144,7 +146,7 @@ export default function SetupScreen() {
                 <SourceRow
                   icon="color-palette-outline"
                   color="#A78BFA"
-                  label="Test Pattern"
+                  label={t('Test Pattern')}
                   selected={source === 'testPattern'}
                   onPress={() => setSource('testPattern')}
                   testID="source-testPattern"
@@ -156,7 +158,7 @@ export default function SetupScreen() {
               <View style={styles.tools}>
                 <Tool
                   short={short || wide}
-                  label={orientation === 'landscape' ? 'Landscape' : 'Portrait'}
+                  label={orientation === 'landscape' ? t('Landscape') : t('Portrait')}
                   onPress={() =>
                     setOrientation(orientation === 'landscape' ? 'portrait' : 'landscape')
                   }
@@ -174,7 +176,7 @@ export default function SetupScreen() {
                 />
                 <Tool
                   short={short || wide}
-                  label={win.width < 400 || wide ? 'Quality' : 'Video Quality'}
+                  label={win.width < 400 || wide ? t('Quality') : t('Video Quality')}
                   sub={quality}
                   onPress={() => setSheet('quality')}
                   testID="setup-quality"
@@ -182,7 +184,7 @@ export default function SetupScreen() {
                 />
                 <Tool
                   short={short || wide}
-                  label="FPS"
+                  label={t('FPS')}
                   sub={`${(bitrateFor(quality, fps) / 1000).toFixed(1)} Mbps`}
                   onPress={() => setSheet('fps')}
                   testID="setup-fps"
@@ -190,7 +192,7 @@ export default function SetupScreen() {
                 />
                 <Tool
                   short={short || wide}
-                  label="Overlay"
+                  label={t('Overlay')}
                   sub={`${shown} on`}
                   icon="layers-outline"
                   onPress={() => router.push('/overlays')}
@@ -198,7 +200,7 @@ export default function SetupScreen() {
                 />
                 <Tool
                   short={short || wide}
-                  label="Teams"
+                  label={t('Teams')}
                   sub={`${setup.home.code} v ${setup.away.code}`}
                   icon="people-outline"
                   onPress={() => router.push('/teams')}
@@ -206,21 +208,21 @@ export default function SetupScreen() {
                 />
                 <Tool
                   short={short || wide}
-                  label="Links"
-                  sub={link ? 'Share' : 'After live'}
+                  label={t('Links')}
+                  sub={link ? t('Share') : t('After live')}
                   icon="link-outline"
                   onPress={link ? () => void Share.share({ message: link, url: link }) : undefined}
                   testID="setup-links"
                 />
                 <Tool
                   short={short || wide}
-                  label="Stream keys"
+                  label={t('Stream keys')}
                   icon="key-outline"
                   onPress={() => router.push('/destinations')}
                 />
                 <Tool
                   short={short || wide}
-                  label="Change"
+                  label={t('Change')}
                   sub="event"
                   icon="swap-horizontal-outline"
                   onPress={() => router.back()}
@@ -235,13 +237,17 @@ export default function SetupScreen() {
               testID="setup-target"
             >
               <View style={styles.statusRow}>
-                <PlatformIcon platform={t.platform} size={22} color={PLATFORM_COLORS[t.platform]} />
+                <PlatformIcon
+                  platform={desc.platform}
+                  size={22}
+                  color={PLATFORM_COLORS[desc.platform]}
+                />
                 <Text style={[styles.statusTitle, short && { fontSize: 18 }]}>
-                  Getting ready to stream
+                  {t('Getting ready to stream')}
                 </Text>
               </View>
               <Text style={[styles.statusSub, short && { fontSize: 14 }]} numberOfLines={2}>
-                {when ? formatLong(when) : t.detail}
+                {when ? formatLong(when) : desc.detail}
                 {link ? ` · ${link.replace('https://', '')}` : ''}
               </Text>
             </View>
@@ -250,7 +256,7 @@ export default function SetupScreen() {
                 <SourceRow
                   icon="camera-outline"
                   color="#FFFFFF"
-                  label="Camera"
+                  label={t('Camera')}
                   selected={source === 'camera'}
                   onPress={() => setSource('camera')}
                   testID="source-camera"
@@ -259,7 +265,7 @@ export default function SetupScreen() {
                 <SourceRow
                   icon="color-palette-outline"
                   color="#A78BFA"
-                  label="Test Pattern"
+                  label={t('Test Pattern')}
                   selected={source === 'testPattern'}
                   onPress={() => setSource('testPattern')}
                   testID="source-testPattern"
@@ -269,7 +275,7 @@ export default function SetupScreen() {
               <View style={styles.tools}>
                 <Tool
                   short={short || wide}
-                  label={orientation === 'landscape' ? 'Landscape' : 'Portrait'}
+                  label={orientation === 'landscape' ? t('Landscape') : t('Portrait')}
                   onPress={() =>
                     setOrientation(orientation === 'landscape' ? 'portrait' : 'landscape')
                   }
@@ -287,7 +293,7 @@ export default function SetupScreen() {
                 />
                 <Tool
                   short={short || wide}
-                  label={win.width < 400 || wide ? 'Quality' : 'Video Quality'}
+                  label={win.width < 400 || wide ? t('Quality') : t('Video Quality')}
                   sub={quality}
                   onPress={() => setSheet('quality')}
                   testID="setup-quality"
@@ -295,7 +301,7 @@ export default function SetupScreen() {
                 />
                 <Tool
                   short={short || wide}
-                  label="FPS"
+                  label={t('FPS')}
                   sub={`${(bitrateFor(quality, fps) / 1000).toFixed(1)} Mbps`}
                   onPress={() => setSheet('fps')}
                   testID="setup-fps"
@@ -303,7 +309,7 @@ export default function SetupScreen() {
                 />
                 <Tool
                   short={short || wide}
-                  label="Overlay"
+                  label={t('Overlay')}
                   sub={`${shown} on`}
                   icon="layers-outline"
                   onPress={() => router.push('/overlays')}
@@ -311,7 +317,7 @@ export default function SetupScreen() {
                 />
                 <Tool
                   short={short || wide}
-                  label="Teams"
+                  label={t('Teams')}
                   sub={`${setup.home.code} v ${setup.away.code}`}
                   icon="people-outline"
                   onPress={() => router.push('/teams')}
@@ -319,21 +325,21 @@ export default function SetupScreen() {
                 />
                 <Tool
                   short={short || wide}
-                  label="Links"
-                  sub={link ? 'Share' : 'After live'}
+                  label={t('Links')}
+                  sub={link ? t('Share') : t('After live')}
                   icon="link-outline"
                   onPress={link ? () => void Share.share({ message: link, url: link }) : undefined}
                   testID="setup-links"
                 />
                 <Tool
                   short={short || wide}
-                  label="Stream keys"
+                  label={t('Stream keys')}
                   icon="key-outline"
                   onPress={() => router.push('/destinations')}
                 />
                 <Tool
                   short={short || wide}
-                  label="Change"
+                  label={t('Change')}
                   sub="event"
                   icon="swap-horizontal-outline"
                   onPress={() => router.back()}

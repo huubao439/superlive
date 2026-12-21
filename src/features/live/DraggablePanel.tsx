@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useT } from '../../i18n';
 
 export type PanelPos = { x: number; y: number };
 /** Where the panel may go, in screen points (e.g. the safe area). */
@@ -87,6 +88,7 @@ function createResponder(ctx: Ctx) {
  * position is relative to the bounds, so it survives rotation and different screen sizes.
  */
 export function DraggablePanel(props: Props) {
+  const t = useT();
   const { gap, testID, children } = props;
   const [size, setSize] = useState<Size>({ w: 0, h: 0 });
   const [drag, setDrag] = useState<{ left: number; top: number } | null>(null);
@@ -122,7 +124,7 @@ export function DraggablePanel(props: Props) {
       <View
         {...responder.panHandlers}
         accessibilityRole="adjustable"
-        accessibilityLabel="Move the match buttons (long-press to put them back)"
+        accessibilityLabel={t('Move the match buttons (long-press to put them back)')}
         style={[styles.grip, drag && styles.gripActive]}
         hitSlop={8}
         testID={testID ? `${testID}-grip` : undefined}

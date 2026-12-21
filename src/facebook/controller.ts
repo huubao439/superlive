@@ -10,6 +10,7 @@ import {
 } from './api';
 import { endFacebookLive, ensureFacebookLive } from './session';
 import { clearFacebookToken, getFacebookToken } from './tokens';
+import { t } from '../i18n';
 
 /**
  * App-level Facebook operations: glue between the Graph API, the engine and the Facebook store.
@@ -49,7 +50,9 @@ async function tokenFor(target: FacebookTarget): Promise<string | undefined> {
     page = pages.find((p) => p.id === target.id);
   }
   if (!page)
-    throw new Error(`You no longer manage the Page "${target.name}". Pick another target.`);
+    throw new Error(
+      t('You no longer manage the Page "{name}". Pick another target.', { name: target.name }),
+    );
   return page.accessToken;
 }
 
@@ -76,14 +79,16 @@ export async function startFacebookLive(
   const open = store().current;
   if (open && open.liveVideoId !== video.id) {
     throw new Error(
-      'Another Facebook live video from an earlier stream is still open. End it from the Live screen first.',
+      t(
+        'Another Facebook live video from an earlier stream is still open. End it from the Live screen first.',
+      ),
     );
   }
   const token = await tokenFor(target);
   // Read the address fresh: it is only valid for this live video.
   const fresh = await facebookApi.getLiveVideo(video.id, token);
   if (!fresh.secureStreamUrl)
-    throw new Error('Facebook did not return a stream address for this live video.');
+    throw new Error(t('Facebook did not return a stream address for this live video.'));
   ingest = splitStreamUrl(fresh.secureStreamUrl);
   store().setCurrent({
     liveVideoId: video.id,
@@ -103,18 +108,26 @@ export async function startFacebookLive(
 }
 
 export async function retryFacebookLive(): Promise<void> {
-  if (!ingest) {
-    throw new Error(
-      'The stream address is no longer in memory (the app was restarted). Pick the live video again from the Facebook page.',
-    );
-  }
+  const current = store().current;
+  if (!current) return;
   store().patchCurrent({ phase: 'starting', message: undefined });
+  if (!ingest) {
+    // After a restart the address is gone from memory: read it again for the same live video.
+    const fresh = await facebookApi.getLiveVideo(
+      current.liveVideoId,
+      await tokenFor(current.target),
+    );
+    if (!fresh.secureStreamUrl)
+      throw new Error(t('Facebook did not return a stream address for this live video.'));
+    ingest = splitStreamUrl(fresh.secureStreamUrl);
+  }
   await engine.startStream(ingest.server, ingest.key);
   void superviseGoLive();
 }
 
 export function canRetryFacebookLive(): boolean {
-  return ingest !== null;
+  // The address is read again when it is not in memory (after a restart).
+  return store().current !== null;
 }
 
 export async function endFacebookBroadcast(): Promise<void> {
@@ -139,7 +152,9 @@ export async function endFacebookBroadcast(): Promise<void> {
       title: current.title,
       permalinkUrl: current.permalinkUrl,
       outcome: 'error',
-      message: `Could not end the live video: ${e instanceof Error ? e.message : String(e)}. End it on Facebook.`,
+      message: t('Could not end the live video: {reason}. End it on Facebook.', {
+        reason: e instanceof Error ? e.message : String(e),
+      }),
       endedAt: Date.now(),
     });
   }
@@ -169,8 +184,9 @@ async function superviseGoLive(): Promise<void> {
     } else if (result === 'timeout') {
       store().patchCurrent({
         phase: 'waiting',
-        message:
+        message: t(
           "Facebook hasn't published the live video yet. The video is being sent; check it on Facebook.",
+        ),
       });
     }
   } catch (e) {

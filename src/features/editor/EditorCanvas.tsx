@@ -15,6 +15,7 @@ import {
 import type { LayerImage, LayerImages } from '../../overlay/layers';
 import type { LayerLayout, Overlay } from '../../overlay/types';
 import { colors } from '../../theme';
+import { useT, t } from '../../i18n';
 
 type Props = {
   overlays: Overlay[];
@@ -52,6 +53,7 @@ export function EditorCanvas({
   width,
   height,
 }: Props) {
+  const t = useT();
   const [guides, setGuidesState] = useState<Guides>(NO_GUIDES);
   const [setGuides] = useState(
     () => (g: Guides) => setGuidesState((prev) => (sameGuides(prev, g) ? prev : g)),
@@ -64,7 +66,7 @@ export function EditorCanvas({
       <Pressable
         onPress={onDeselect}
         style={StyleSheet.absoluteFill}
-        accessibilityLabel="Deselect"
+        accessibilityLabel={t('Deselect')}
         testID="editor-canvas-bg"
       />
       <Grid
@@ -273,7 +275,7 @@ const LayerBox = memo(function LayerBox(props: BoxProps) {
         <Pressable
           onPress={() => onToggleLock(id)}
           style={styles.lockBadge}
-          accessibilityLabel={overlay.locked ? 'Unlock position' : 'Lock position'}
+          accessibilityLabel={overlay.locked ? t('Unlock position') : t('Lock position')}
           testID={`editor-lock-${id}`}
         >
           <Ionicons

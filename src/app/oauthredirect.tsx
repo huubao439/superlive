@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '../theme';
+import { useT } from '../i18n';
 
 /**
  * Web only: Google redirects the sign-in popup here. The root layout's
@@ -8,9 +9,10 @@ import { colors } from '../theme';
  * (On iOS the redirect goes to the reversed-client-ID scheme and never shows a screen.)
  */
 export default function OAuthRedirectScreen() {
+  const t = useT();
   return (
     <View style={styles.root}>
-      <Text style={styles.text}>Signing in…</Text>
+      <Text style={styles.text}>{t('Signing in…')}</Text>
     </View>
   );
 }

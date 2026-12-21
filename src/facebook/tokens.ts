@@ -1,4 +1,5 @@
 import { secrets } from '../lib/secrets';
+import { t } from '../i18n';
 
 /**
  * The Facebook user access token, kept in the Keychain (secure store). Without a server the app
@@ -11,7 +12,7 @@ const TOKEN_KEY = 'facebook_token';
 const EARLY_MS = 60_000;
 
 export class FacebookSignInRequiredError extends Error {
-  constructor(message = 'Sign in with Facebook to use your profile or Pages.') {
+  constructor(message = t('Sign in with Facebook to use your profile or Pages.')) {
     super(message);
     this.name = 'FacebookSignInRequiredError';
   }
@@ -39,7 +40,7 @@ export async function getFacebookToken(now = Date.now()): Promise<string> {
   const token = await loadFacebookToken();
   if (!token) throw new FacebookSignInRequiredError();
   if (now >= token.expiresAt - EARLY_MS) {
-    throw new FacebookSignInRequiredError('Your Facebook sign-in has expired. Sign in again.');
+    throw new FacebookSignInRequiredError(t('Your Facebook sign-in has expired. Sign in again.'));
   }
   return token.accessToken;
 }

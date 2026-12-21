@@ -25,6 +25,7 @@ import { useLiveSettingsStore } from '../../store/liveSettingsStore';
 import { useOverlayImageStore } from '../../store/overlayImageStore';
 import { useOverlayStore } from '../../store/overlayStore';
 import { colors, spacing } from '../../theme';
+import { useT } from '../../i18n';
 
 /**
  * The overlay library: a row of cards (top first) with Show / Hide, Import and "+". Each card is
@@ -33,6 +34,7 @@ import { colors, spacing } from '../../theme';
  * at once.
  */
 export default function OverlaysScreen() {
+  const t = useT();
   const overlays = useOverlayStore((s) => s.groups);
   const addGroup = useOverlayStore((s) => s.addGroup);
   const orientation = useLiveSettingsStore((s) => s.orientation);
@@ -70,8 +72,8 @@ export default function OverlaysScreen() {
     const n = picked.size;
     if (
       await confirm(
-        n === 1 ? 'Delete 1 overlay?' : `Delete ${n} overlays?`,
-        'They are removed from the library with everything in them.',
+        n === 1 ? t('Delete 1 overlay?') : t('Delete {n} overlays?', { n }),
+        t('They are removed from the library with everything in them.'),
         'Delete',
       )
     ) {
@@ -90,7 +92,7 @@ export default function OverlaysScreen() {
         ]}
       >
         <Text style={[styles.title, tight && styles.titleTight]} role="heading">
-          {picked ? `${picked.size} selected` : 'Overlay'}
+          {picked ? `${picked.size} selected` : t('Overlay')}
         </Text>
         <View style={[styles.headerRight, tight && { gap: spacing.lg }]}>
           {picked ? (
@@ -108,7 +110,7 @@ export default function OverlaysScreen() {
                 testID="overlays-select-all"
               >
                 <Text style={styles.import}>
-                  {picked.size === overlays.length ? 'Select none' : 'Select all'}
+                  {picked.size === overlays.length ? t('Select none') : t('Select all')}
                 </Text>
               </Pressable>
               <Pressable
@@ -117,7 +119,7 @@ export default function OverlaysScreen() {
                 accessibilityRole="button"
                 testID="overlays-select-cancel"
               >
-                <Text style={[styles.import, { fontWeight: '700' }]}>Cancel</Text>
+                <Text style={[styles.import, { fontWeight: '700' }]}>{t('Cancel')}</Text>
               </Pressable>
             </>
           ) : (
@@ -128,7 +130,7 @@ export default function OverlaysScreen() {
                 accessibilityRole="button"
                 testID="overlays-select"
               >
-                <Text style={styles.import}>Select</Text>
+                <Text style={styles.import}>{t('Select')}</Text>
               </Pressable>
               {/* Same as "+"; dropped where the header has no room. */}
               {win.width >= 400 ? (
@@ -138,7 +140,7 @@ export default function OverlaysScreen() {
                   accessibilityRole="button"
                   testID="overlays-import"
                 >
-                  <Text style={styles.import}>Import</Text>
+                  <Text style={styles.import}>{t('Import')}</Text>
                 </Pressable>
               ) : null}
             </>
@@ -146,7 +148,7 @@ export default function OverlaysScreen() {
           <Pressable
             onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={t('Close')}
             testID="overlays-close"
           >
             <Glass interactive style={[styles.close, tight && styles.closeTight]}>
@@ -160,13 +162,16 @@ export default function OverlaysScreen() {
         numberOfLines={tight ? 2 : undefined}
       >
         {picked
-          ? 'Tap overlays to select them, then Delete.'
-          : `Showing the ${orientation} layout. `}
+          ? t('Tap overlays to select them, then Delete.')
+          : orientation === 'portrait'
+            ? t('Showing the portrait layout.')
+            : t('Showing the landscape layout.')}
         {picked ? null : (
           <>
             {' '}
-            Each overlay can hold several items (scoreboards, images, HTML...): tap it to add, move
-            or resize them. Show puts the whole overlay on the stream.
+            {t(
+              'Each overlay can hold several items (scoreboards, images, HTML...): tap it to add, move or resize them. Show puts the whole overlay on the stream.',
+            )}
           </>
         )}
       </Text>
@@ -192,14 +197,14 @@ export default function OverlaysScreen() {
           />
         ))}
         {list.length === 0 ? (
-          <Text style={kitStyles.muted}>No overlays yet. Tap + to add one.</Text>
+          <Text style={kitStyles.muted}>{t('No overlays yet. Tap + to add one.')}</Text>
         ) : null}
       </ScrollView>
 
       {picked ? (
         <View style={[styles.selectBar, side, { paddingBottom: insets.bottom + spacing.md }]}>
           <RedButton
-            label={picked.size ? `Delete (${picked.size})` : 'Delete'}
+            label={picked.size ? `Delete (${picked.size})` : t('Delete')}
             onPress={() => void deletePicked()}
             disabled={!picked.size}
             testID="overlays-delete-selected"
@@ -235,6 +240,7 @@ function OverlayCard({
   picked: boolean | null;
   onPick: (id: string) => void;
 }) {
+  const t = useT();
   const images = useOverlayImageStore((s) => s.images);
   const toggle = useOverlayStore((s) => s.toggleGroup);
   const portrait = orientation === 'portrait';
@@ -254,7 +260,7 @@ function OverlayCard({
             testID={`overlay-show-${overlay.name}`}
           >
             <Text style={[styles.showText, overlay.visible && { color: '#000' }]}>
-              {overlay.visible ? 'Hide' : 'Show'}
+              {overlay.visible ? t('Hide') : t('Show')}
             </Text>
           </Pressable>
         )}

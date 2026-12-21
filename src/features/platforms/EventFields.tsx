@@ -3,6 +3,7 @@ import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 
 import { styles as ui } from '../../components/ui';
 import { colors, spacing } from '../../theme';
+import { useT } from '../../i18n';
 
 /** "Event Title" and "Event Description" filled fields (shared with Facebook). */
 export function EventTextFields({
@@ -18,27 +19,28 @@ export function EventTextFields({
   setDescription: (t: string) => void;
   maxTitle: number;
 }) {
+  const t = useT();
   return (
     <>
       <View style={ui.field}>
-        <Text style={ui.fieldLabel}>Event Title</Text>
+        <Text style={ui.fieldLabel}>{t('Event Title')}</Text>
         <TextInput
           value={title}
           onChangeText={setTitle}
           maxLength={maxTitle}
-          placeholder="Event Title"
+          placeholder={t('Event Title')}
           placeholderTextColor={colors.textMuted}
           style={ui.input}
           testID="event-title"
         />
       </View>
       <View style={ui.field}>
-        <Text style={ui.fieldLabel}>Event Description</Text>
+        <Text style={ui.fieldLabel}>{t('Event Description')}</Text>
         <TextInput
           value={description}
           onChangeText={setDescription}
           multiline
-          placeholder="Event Description"
+          placeholder={t('Event Description')}
           placeholderTextColor={colors.textMuted}
           style={[ui.input, { minHeight: 110, textAlignVertical: 'top' }]}
           testID="event-description"
@@ -49,6 +51,7 @@ export function EventTextFields({
 }
 
 export function ThumbPicker({ uri, onPress }: { uri: string | null; onPress: () => void }) {
+  const t = useT();
   return (
     <Pressable onPress={onPress} style={styles.thumbWrap} accessibilityRole="button">
       <View style={styles.thumb}>
@@ -58,7 +61,7 @@ export function ThumbPicker({ uri, onPress }: { uri: string | null; onPress: () 
           <Ionicons name="image-outline" size={48} color="#555" />
         )}
       </View>
-      <Text style={styles.thumbText}>Tap to change photo</Text>
+      <Text style={styles.thumbText}>{t('Tap to change photo')}</Text>
     </Pressable>
   );
 }

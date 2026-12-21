@@ -41,18 +41,20 @@ import { useOverlayImageStore } from '../../store/overlayImageStore';
 import { useOverlayStore } from '../../store/overlayStore';
 import { colors, radius, spacing } from '../../theme';
 import { TeamFields } from '../teams/TeamFields';
+import { mark, useT } from '../../i18n';
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
 /** The "Edit" sheet: name and everything about the overlay's content. */
 export function OverlayContentFields({ overlay }: { overlay: Overlay }) {
+  const t = useT();
   const update = useOverlayStore((s) => s.update);
   const renderError = useOverlayImageStore((s) => s.errors[overlay.id]);
   return (
     <View style={styles.panel} testID="overlay-panel">
       <Text style={kitStyles.sectionLabel}>{KIND_LABELS[overlay.kind]}</Text>
       <Field
-        label="Name"
+        label={t('Name')}
         value={overlay.name}
         onChangeText={(name) => update(overlay.id, { name })}
         testID="ov-name"
@@ -72,6 +74,7 @@ export function OverlayContentFields({ overlay }: { overlay: Overlay }) {
  * this scoreboard's own: the Teams screen and other overlays are not changed.
  */
 function ScoreboardFields({ overlay }: { overlay: ScoreboardOverlay }) {
+  const t = useT();
   const update = useOverlayStore((s) => s.update);
   const setup = useMatchStore((s) => s.setup);
   const own = scoreboardSetup(setup, overlay);
@@ -81,21 +84,21 @@ function ScoreboardFields({ overlay }: { overlay: ScoreboardOverlay }) {
     <>
       <Segmented
         options={[
-          { value: 'classic', label: 'Classic' },
-          { value: 'compact', label: 'Bar' },
-          { value: 'centered', label: 'Wide' },
+          { value: 'classic', label: mark('Classic') },
+          { value: 'compact', label: mark('Bar') },
+          { value: 'centered', label: mark('Wide') },
         ]}
         value={overlay.style}
         onChange={(style) => update(overlay.id, { style })}
         testIDPrefix="sb-style"
       />
       <Field
-        label="Tournament (optional)"
+        label={t('Tournament (optional)')}
         value={own.tournament}
         onChangeText={(tournament) =>
           update(overlay.id, { tournament: ownTournament(setup, tournament) })
         }
-        placeholder="e.g. Sunday League"
+        placeholder={t('e.g. Sunday League')}
         testID="sb-tournament"
       />
       <View style={styles.teamCard}>
@@ -105,12 +108,14 @@ function ScoreboardFields({ overlay }: { overlay: ScoreboardOverlay }) {
         <TeamFields side="away" team={own.away} onChange={(p) => setTeam('away', p)} />
       </View>
       <Text style={kitStyles.muted}>
-        These apply to this scoreboard only. The Teams screen holds the defaults used by new
-        scoreboards and HTML overlays ({'{{homeName}}'}, {'{{awayCode}}'}…).
+        {t(
+          'These apply to this scoreboard only. The Teams screen holds the defaults used by new scoreboards and HTML overlays ({a}, {b}…).',
+          { a: '{{homeName}}', b: '{{awayCode}}' },
+        )}
       </Text>
       {hasOwnTeams(overlay) ? (
         <Button
-          label="Use the Teams screen's names and logos"
+          label={t("Use the Teams screen's names and logos")}
           size="sm"
           variant="ghost"
           onPress={() => update(overlay.id, { teams: undefined, tournament: undefined })}
@@ -122,11 +127,12 @@ function ScoreboardFields({ overlay }: { overlay: ScoreboardOverlay }) {
 }
 
 function HtmlFields({ overlay, error }: { overlay: HtmlOverlay; error?: string }) {
+  const t = useT();
   const update = useOverlayStore((s) => s.update);
   const [showVars, setShowVars] = useState(false);
   return (
     <>
-      <Text style={styles.label}>HTML + CSS</Text>
+      <Text style={styles.label}>{t('HTML + CSS')}</Text>
       <TextInput
         value={overlay.html}
         onChangeText={(html) => update(overlay.id, { html })}
@@ -140,15 +146,17 @@ function HtmlFields({ overlay, error }: { overlay: HtmlOverlay; error?: string }
       />
       {error ? (
         <Text style={styles.error} testID="html-error">
-          Render failed: {error}
+          {t('Render failed: {error}', { error })}
         </Text>
       ) : null}
       <Text style={kitStyles.muted}>
-        Write any HTML with a {'<style>'} block. The background is transparent. Scripts are not run.
-        Web fonts and images load from the internet (images need CORS). Size it with Resize.
+        {t(
+          'Write any HTML with a {style} block. The background is transparent. Scripts are not run. Web fonts and images load from the internet (images need CORS). Size it with Resize.',
+          { style: '<style>' },
+        )}
       </Text>
       <Button
-        label={showVars ? 'Hide live data placeholders' : 'Live data placeholders…'}
+        label={showVars ? t('Hide live data placeholders') : t('Live data placeholders…')}
         size="sm"
         variant="ghost"
         onPress={() => setShowVars(!showVars)}
@@ -158,19 +166,21 @@ function HtmlFields({ overlay, error }: { overlay: HtmlOverlay; error?: string }
         <View style={styles.vars}>
           {VARIABLES.map((v) => (
             <Text key={v.name} style={styles.varRow} selectable>
-              <Text style={styles.varName}>{`{{${v.name}}}`}</Text> {v.hint}
+              <Text style={styles.varName}>{`{{${v.name}}}`}</Text> {t(v.hint)}
             </Text>
           ))}
         </View>
       ) : null}
-      <Text style={styles.label}>Start again from a template</Text>
+      <Text style={styles.label}>{t('Start again from a template')}</Text>
       <View style={styles.row}>
-        {HTML_TEMPLATES.map((t) => (
+        {HTML_TEMPLATES.map((tpl) => (
           <Button
-            key={t.id}
-            label={t.name}
+            key={tpl.id}
+            label={t(tpl.name)}
             size="sm"
-            onPress={() => update(overlay.id, { html: t.html, width: t.width, height: t.height })}
+            onPress={() =>
+              update(overlay.id, { html: tpl.html, width: tpl.width, height: tpl.height })
+            }
           />
         ))}
       </View>
@@ -180,6 +190,7 @@ function HtmlFields({ overlay, error }: { overlay: HtmlOverlay; error?: string }
 
 /** Embed URL: the address, how often it is re-captured and whether its background shows. */
 function WebFields({ overlay, error }: { overlay: WebOverlay; error?: string }) {
+  const t = useT();
   const update = useOverlayStore((s) => s.update);
   const [url, setUrl] = useState(overlay.url);
   const commit = () => {
@@ -190,7 +201,7 @@ function WebFields({ overlay, error }: { overlay: WebOverlay; error?: string }) 
   return (
     <>
       <Field
-        label="Page address (URL)"
+        label={t('Page address (URL)')}
         value={url}
         onChangeText={setUrl}
         onBlur={commit}
@@ -198,10 +209,10 @@ function WebFields({ overlay, error }: { overlay: WebOverlay; error?: string }) 
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType="url"
-        placeholder="https://example.com/widget"
+        placeholder={'https://example.com/widget'}
         testID="web-url"
       />
-      <Text style={styles.label}>Refresh every</Text>
+      <Text style={styles.label}>{t('Refresh every')}</Text>
       <Segmented
         options={[
           { value: '5', label: '5 s' },
@@ -215,8 +226,8 @@ function WebFields({ overlay, error }: { overlay: WebOverlay; error?: string }) 
       />
       <Segmented
         options={[
-          { value: 'clear', label: 'See-through' },
-          { value: 'white', label: 'White page' },
+          { value: 'clear', label: mark('See-through') },
+          { value: 'white', label: t('White page') },
         ]}
         value={overlay.transparent ? 'clear' : 'white'}
         onChange={(v) => update(overlay.id, { transparent: v === 'clear' })}
@@ -224,8 +235,9 @@ function WebFields({ overlay, error }: { overlay: WebOverlay; error?: string }) 
       />
       <HtmlSizeFields overlay={overlay} />
       <Text style={kitStyles.muted}>
-        The page runs with its scripts in a hidden browser and is captured into the stream. Pages
-        with a transparent background show only their content.
+        {t(
+          'The page runs with its scripts in a hidden browser and is captured into the stream. Pages with a transparent background show only their content.',
+        )}
       </Text>
       {error ? (
         <Text style={styles.error} testID="web-error">
@@ -237,6 +249,7 @@ function WebFields({ overlay, error }: { overlay: WebOverlay; error?: string }) 
 }
 
 function ImageFields({ overlay }: { overlay: ImageOverlay }) {
+  const t = useT();
   const update = useOverlayStore((s) => s.update);
   const pick = async () => {
     const img = await safePickImage({ maxSize: 1920, format: 'png' });
@@ -244,9 +257,14 @@ function ImageFields({ overlay }: { overlay: ImageOverlay }) {
   };
   return (
     <>
-      <ImageRow uri={overlay.uri} onPick={() => void pick()} label="Picture" testID="image-pick" />
+      <ImageRow
+        uri={overlay.uri}
+        onPick={() => void pick()}
+        label={t('Picture')}
+        testID="image-pick"
+      />
       <Stepper
-        label="Opacity"
+        label={t('Opacity')}
         value={overlay.opacity}
         step={0.1}
         min={0.1}
@@ -259,28 +277,29 @@ function ImageFields({ overlay }: { overlay: ImageOverlay }) {
 }
 
 function BannerFields({ overlay }: { overlay: BannerOverlay }) {
+  const t = useT();
   const update = useOverlayStore((s) => s.update);
   return (
     <>
       <Field
-        label="Title"
+        label={t('Title')}
         value={overlay.title}
         onChangeText={(title) => update(overlay.id, { title })}
         testID="banner-title"
       />
       <Field
-        label="Subtitle"
+        label={t('Subtitle')}
         value={overlay.subtitle}
         onChangeText={(subtitle) => update(overlay.id, { subtitle })}
         testID="banner-subtitle"
       />
       <ColorPicker
-        label="Background"
+        label={t('Background')}
         value={overlay.bgColor}
         onChange={(bgColor) => update(overlay.id, { bgColor })}
       />
       <ColorPicker
-        label="Text"
+        label={t('Text')}
         value={overlay.textColor}
         onChange={(textColor) => update(overlay.id, { textColor })}
       />
@@ -289,18 +308,19 @@ function BannerFields({ overlay }: { overlay: BannerOverlay }) {
 }
 
 function TickerFields({ overlay }: { overlay: TickerOverlay }) {
+  const t = useT();
   const update = useOverlayStore((s) => s.update);
   return (
     <>
       <Field
-        label="Ticker text"
+        label={t('Ticker text')}
         value={overlay.text}
         onChangeText={(text) => update(overlay.id, { text })}
         multiline
         testID="ticker-text"
       />
       <Stepper
-        label="Speed"
+        label={t('Speed')}
         value={overlay.speed}
         step={0.02}
         min={0.02}
@@ -309,12 +329,12 @@ function TickerFields({ overlay }: { overlay: TickerOverlay }) {
         onChange={(speed) => update(overlay.id, { speed })}
       />
       <ColorPicker
-        label="Background"
+        label={t('Background')}
         value={overlay.bgColor}
         onChange={(bgColor) => update(overlay.id, { bgColor })}
       />
       <ColorPicker
-        label="Text"
+        label={t('Text')}
         value={overlay.textColor}
         onChange={(textColor) => update(overlay.id, { textColor })}
       />
@@ -324,12 +344,13 @@ function TickerFields({ overlay }: { overlay: TickerOverlay }) {
 
 /** The "Zoom" sheet (the ticker also gets its box width). */
 export function ZoomFields({ overlay }: { overlay: Overlay }) {
+  const t = useT();
   const setLayout = useOverlayStore((s) => s.setLayout);
   const { layout, id } = overlay;
   return overlay.kind === 'ticker' ? (
     <>
       <Stepper
-        label="Width"
+        label={t('Width')}
         value={layout.widthFrac ?? 1}
         step={0.05}
         min={0.2}
@@ -338,7 +359,7 @@ export function ZoomFields({ overlay }: { overlay: Overlay }) {
         onChange={(widthFrac) => setLayout(id, { widthFrac })}
       />
       <Stepper
-        label="Height"
+        label={t('Height')}
         value={layout.scale}
         step={0.1}
         min={MIN_SCALE}
@@ -349,7 +370,7 @@ export function ZoomFields({ overlay }: { overlay: Overlay }) {
     </>
   ) : (
     <Stepper
-      label="Zoom"
+      label={t('Zoom')}
       value={layout.scale}
       step={0.05}
       min={MIN_SCALE}
@@ -361,13 +382,13 @@ export function ZoomFields({ overlay }: { overlay: Overlay }) {
 }
 
 const ANCHORS: { value: Anchor; icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
-  { value: 'tl', icon: 'arrow-up-outline', label: 'Top left' },
-  { value: 'tc', icon: 'arrow-up-outline', label: 'Top' },
-  { value: 'tr', icon: 'arrow-up-outline', label: 'Top right' },
-  { value: 'center', icon: 'ellipse-outline', label: 'Centre' },
-  { value: 'bl', icon: 'arrow-down-outline', label: 'Bottom left' },
-  { value: 'bc', icon: 'arrow-down-outline', label: 'Bottom' },
-  { value: 'br', icon: 'arrow-down-outline', label: 'Bottom right' },
+  { value: 'tl', icon: 'arrow-up-outline', label: mark('Top left') },
+  { value: 'tc', icon: 'arrow-up-outline', label: mark('Top') },
+  { value: 'tr', icon: 'arrow-up-outline', label: mark('Top right') },
+  { value: 'center', icon: 'ellipse-outline', label: mark('Centre') },
+  { value: 'bl', icon: 'arrow-down-outline', label: mark('Bottom left') },
+  { value: 'bc', icon: 'arrow-down-outline', label: mark('Bottom') },
+  { value: 'br', icon: 'arrow-down-outline', label: mark('Bottom right') },
 ];
 const ROTATE: Partial<Record<Anchor, string>> = {
   tl: '-45deg',
@@ -386,6 +407,7 @@ export function PositionFields({
   image: LayerImage | undefined;
   orientation: Orientation;
 }) {
+  const t = useT();
   const setLayout = useOverlayStore((s) => s.setLayout);
   const rect = layerRect(overlay.layout, image ?? estimatedSize(overlay), orientation);
   return (
@@ -395,7 +417,7 @@ export function PositionFields({
           key={a.value}
           onPress={() => setLayout(overlay.id, anchorPosition(a.value, rect.w, rect.h))}
           disabled={overlay.locked}
-          accessibilityLabel={a.label}
+          accessibilityLabel={t(a.label)}
           style={({ pressed }) => [
             styles.anchor,
             pressed && { backgroundColor: colors.surfaceHigh },
@@ -418,6 +440,7 @@ export function PositionFields({
 
 /** The "Resize" sheet for HTML overlays: the box size in 1080p frame pixels. */
 export function HtmlSizeFields({ overlay }: { overlay: HtmlOverlay | WebOverlay }) {
+  const t = useT();
   const update = useOverlayStore((s) => s.update);
   const field = (key: 'width' | 'height', label: string) => (
     <View style={{ flex: 1 }}>
@@ -425,8 +448,8 @@ export function HtmlSizeFields({ overlay }: { overlay: HtmlOverlay | WebOverlay 
         label={label}
         value={String(overlay[key])}
         keyboardType="number-pad"
-        onChangeText={(t) => {
-          const n = Number(t.replace(/\D/g, ''));
+        onChangeText={(v) => {
+          const n = Number(v.replace(/\D/g, ''));
           if (n > 0) update(overlay.id, { [key]: Math.min(n, 3840) });
         }}
         testID={`html-${key}`}
@@ -436,7 +459,7 @@ export function HtmlSizeFields({ overlay }: { overlay: HtmlOverlay | WebOverlay 
   return (
     <>
       <Text style={kitStyles.muted}>
-        Size of the page in frame pixels (the frame is 1920 × 1080). Zoom scales it on top.
+        {t('Size of the page in frame pixels (the frame is 1920 × 1080). Zoom scales it on top.')}
       </Text>
       <View style={styles.row}>
         {field('width', 'Width')}
@@ -464,6 +487,7 @@ export function LayerList({
   /** Open straight in select mode. */
   startPicking?: boolean;
 }) {
+  const t = useT();
   // Select mode: ticked item ids (null = normal mode).
   const [picked, setPicked] = useState<Set<string> | null>(() => (startPicking ? new Set() : null));
   // The items of this overlay only (its own stack).
@@ -485,8 +509,8 @@ export function LayerList({
     const n = picked.size;
     if (
       await confirm(
-        n === 1 ? 'Delete 1 item?' : `Delete ${n} items?`,
-        'They are removed from this overlay.',
+        n === 1 ? t('Delete 1 item?') : t('Delete {n} items?', { n }),
+        t('They are removed from this overlay.'),
         'Delete',
       )
     ) {
@@ -514,7 +538,7 @@ export function LayerList({
                 testID="layers-select-all"
               >
                 <Text style={styles.pickLink}>
-                  {picked.size === overlays.length ? 'Select none' : 'Select all'}
+                  {picked.size === overlays.length ? t('Select none') : t('Select all')}
                 </Text>
               </Pressable>
               <Pressable
@@ -523,7 +547,7 @@ export function LayerList({
                 accessibilityRole="button"
                 testID="layers-select-cancel"
               >
-                <Text style={[styles.pickLink, { fontWeight: '700' }]}>Cancel</Text>
+                <Text style={[styles.pickLink, { fontWeight: '700' }]}>{t('Cancel')}</Text>
               </Pressable>
             </>
           ) : (
@@ -533,7 +557,7 @@ export function LayerList({
               accessibilityRole="button"
               testID="layers-select"
             >
-              <Text style={styles.pickLink}>Select</Text>
+              <Text style={styles.pickLink}>{t('Select')}</Text>
             </Pressable>
           )}
         </View>
@@ -569,21 +593,21 @@ export function LayerList({
               </Text>
               <Text style={kitStyles.muted}>
                 #{i + 1} · {KIND_LABELS[o.kind]}
-                {o.locked ? ' · locked' : ''}
+                {o.locked ? t(' · locked') : ''}
               </Text>
             </View>
             {on && !picked ? (
               <>
                 <IconBtn
                   icon="chevron-up"
-                  label="Move up"
+                  label={t('Move up')}
                   onPress={() => move(o.id, 'up')}
                   disabled={index >= overlays.length - 1}
                   testID="ov-up"
                 />
                 <IconBtn
                   icon="chevron-down"
-                  label="Move down"
+                  label={t('Move down')}
                   onPress={() => move(o.id, 'down')}
                   disabled={index <= 0}
                   testID="ov-down"
@@ -603,7 +627,7 @@ export function LayerList({
       })}
       {picked ? (
         <RedButton
-          label={picked.size ? `Delete (${picked.size})` : 'Delete'}
+          label={picked.size ? `Delete (${picked.size})` : t('Delete')}
           onPress={() => void deletePicked()}
           disabled={!picked.size}
           testID="layers-delete-selected"

@@ -12,15 +12,17 @@ import { colors, spacing } from '../../theme';
 import type { Privacy } from '../../youtube/api';
 import { youtubeApi } from '../../youtube/controller';
 import { createYouTubeEvent, defaultBroadcastTitle } from '../../youtube/session';
+import { mark, useT } from '../../i18n';
 
 const PRIVACY: { value: Privacy; label: string }[] = [
-  { value: 'public', label: 'Public' },
-  { value: 'unlisted', label: 'Unlisted' },
-  { value: 'private', label: 'Private' },
+  { value: 'public', label: mark('Public') },
+  { value: 'unlisted', label: mark('Unlisted') },
+  { value: 'private', label: mark('Private') },
 ];
 
 /** New YouTube event: title, description, thumbnail, made for kids, privacy, schedule. */
 export default function CreateYouTubeEventScreen() {
+  const t = useT();
   const setup = useMatchStore((s) => s.setup);
   const privacy = useYouTubeStore((s) => s.privacy);
   const setPrivacy = useYouTubeStore((s) => s.setPrivacy);
@@ -43,11 +45,11 @@ export default function CreateYouTubeEventScreen() {
     setError(null);
     setScheduleError(undefined);
     if (!title.trim()) {
-      setError('Give the event a title.');
+      setError(t('Give the event a title.'));
       return;
     }
     if (scheduledAt !== null && (scheduledAt < 0 || scheduledAt < Date.now())) {
-      setScheduleError('Pick a valid time in the future.');
+      setScheduleError(t('Pick a valid time in the future.'));
       return;
     }
     setBusy(true);
@@ -66,7 +68,9 @@ export default function CreateYouTubeEventScreen() {
         } catch (e) {
           // The event exists; only the picture failed (e.g. channel not verified for thumbnails).
           setError(
-            `Event created, but the thumbnail was not set: ${e instanceof Error ? e.message : String(e)}`,
+            t('Event created, but the thumbnail was not set: {reason}', {
+              reason: e instanceof Error ? e.message : String(e),
+            }),
           );
           setBusy(false);
           setTimeout(() => router.back(), 2500);
@@ -83,10 +87,10 @@ export default function CreateYouTubeEventScreen() {
 
   return (
     <Page
-      header={<ScreenHeader title="Create Event" centered />}
+      header={<ScreenHeader title={t('Create Event')} centered />}
       footer={
         <RedButton
-          label="Create Event"
+          label={t('Create Event')}
           busy={busy}
           onPress={() => void onCreate()}
           testID="event-create"
@@ -102,7 +106,7 @@ export default function CreateYouTubeEventScreen() {
       />
       <View style={styles.rule} />
       <SwitchGroup
-        label="Custom thumbnail"
+        label={t('Custom thumbnail')}
         value={useThumb}
         onChange={(on) => {
           setUseThumb(on);
@@ -112,9 +116,9 @@ export default function CreateYouTubeEventScreen() {
       >
         <ThumbPicker uri={thumbnail} onPress={pickThumb} />
       </SwitchGroup>
-      <SwitchGroup label="For Kid" value={forKids} onChange={setForKids} testID="event-kids" />
+      <SwitchGroup label={t('For Kid')} value={forKids} onChange={setForKids} testID="event-kids" />
       <ChipsRow
-        label="Privacy"
+        label={t('Privacy')}
         options={PRIVACY}
         value={privacy}
         onChange={setPrivacy}

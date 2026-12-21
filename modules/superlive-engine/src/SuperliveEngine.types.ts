@@ -122,6 +122,9 @@ export type SuperliveEngineEvents = {
   onPreviewStatus: (event: PreviewStatusEvent) => void;
 };
 
+/** Whether the app may use the camera and the microphone. */
+export type PermissionResult = { camera: boolean; microphone: boolean };
+
 export interface SuperliveEngineApi {
   /** Starts the camera (or test pattern) and shows the composited output in `<EnginePreview />`. */
   startPreview(config: VideoConfig): Promise<void>;
@@ -143,6 +146,11 @@ export interface SuperliveEngineApi {
   setFocusPoint(x: number, y: number): void;
   /** Camera flash as a continuous light (back camera only; ignored when unsupported). */
   setTorch(on: boolean): void;
+  /**
+   * Asks for camera and microphone access now (the system asks only once; afterwards this just
+   * reports the answer). Used by the first-launch intro.
+   */
+  requestPermissions(): Promise<PermissionResult>;
   /** Sets the preset bitrate; adaptive bitrate may go below it but never above. */
   setBitrate(kbps: number): void;
   /** Full replace of all overlay layers. */

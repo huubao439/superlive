@@ -10,6 +10,7 @@ import {
 } from './config';
 import { loadFacebookAccount } from './controller';
 import { clearFacebookToken, saveFacebookToken } from './tokens';
+import { t } from '../i18n';
 
 /**
  * Facebook Login (manual flow, response_type=token). Exchanging a code needs the app secret, which
@@ -42,11 +43,11 @@ export function useFacebookSignIn() {
       if (result.type === 'cancel' || result.type === 'dismiss') return;
       if (result.type !== 'success') {
         const why =
-          result.type === 'error' ? (result.error?.message ?? 'unknown error') : result.type;
-        throw new Error(`Facebook sign-in failed: ${why}`);
+          result.type === 'error' ? (result.error?.message ?? t('unknown error')) : result.type;
+        throw new Error(t('Facebook sign-in failed: {why}', { why }));
       }
       const accessToken = result.params.access_token;
-      if (!accessToken) throw new Error('Facebook sign-in returned no access token.');
+      if (!accessToken) throw new Error(t('Facebook sign-in returned no access token.'));
       const expiresIn = Number(result.params.expires_in ?? 3600);
       await saveFacebookToken({
         accessToken,

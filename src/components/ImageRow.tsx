@@ -3,6 +3,7 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import { pickImage, type PickedImage, type PickImageOptions } from '../lib/images';
 import { colors, spacing } from '../theme';
 import { Button } from './ui';
+import { useT } from '../i18n';
 
 /** Thumbnail + "Choose image…" / "Remove". */
 export function ImageRow({
@@ -18,6 +19,7 @@ export function ImageRow({
   onClear?: () => void;
   testID?: string;
 }) {
+  const t = useT();
   return (
     <View style={{ gap: 4 }}>
       <Text style={styles.label}>{label}</Text>
@@ -28,13 +30,13 @@ export function ImageRow({
           ) : null}
         </View>
         <Button
-          label={uri ? 'Change…' : 'Choose image…'}
+          label={uri ? t('Change…') : t('Choose image…')}
           size="sm"
           onPress={onPick}
           testID={testID}
         />
         {uri && onClear ? (
-          <Button label="Remove" size="sm" variant="ghost" onPress={onClear} />
+          <Button label={t('Remove')} size="sm" variant="ghost" onPress={onClear} />
         ) : null}
       </View>
     </View>

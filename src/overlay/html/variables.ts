@@ -1,24 +1,25 @@
+import { mark } from '../../i18n';
 import type { ClockDisplay, Period } from '../../match/clock';
 import type { MatchSetup } from '../types';
 
 /** Placeholders available in HTML overlays, written as {{name}}. */
 export const VARIABLES = [
-  { name: 'homeName', hint: 'Home team name' },
-  { name: 'awayName', hint: 'Away team name' },
-  { name: 'homeCode', hint: '3-letter code' },
-  { name: 'awayCode', hint: '3-letter code' },
-  { name: 'homeScore', hint: 'Goals' },
-  { name: 'awayScore', hint: 'Goals' },
-  { name: 'homeColor', hint: 'Team colour, e.g. #E5243B' },
-  { name: 'awayColor', hint: 'Team colour' },
-  { name: 'homeLogo', hint: 'Logo image URL (for <img src>)' },
-  { name: 'awayLogo', hint: 'Logo image URL' },
-  { name: 'clock', hint: 'Match clock, e.g. 23:41 or HT' },
-  { name: 'extraTime', hint: 'Stoppage time on the clock, e.g. +2:13' },
-  { name: 'addedTime', hint: 'Announced added minutes, e.g. +3' },
-  { name: 'period', hint: '1H, HT, 2H or FT' },
-  { name: 'periodLabel', hint: '1st half, Half time, …' },
-  { name: 'tournament', hint: 'Tournament name' },
+  { name: 'homeName', hint: mark('Home team name') },
+  { name: 'awayName', hint: mark('Away team name') },
+  { name: 'homeCode', hint: mark('3-letter code') },
+  { name: 'awayCode', hint: mark('3-letter code') },
+  { name: 'homeScore', hint: mark('Goals') },
+  { name: 'awayScore', hint: mark('Goals') },
+  { name: 'homeColor', hint: mark('Team colour, e.g. #E5243B') },
+  { name: 'awayColor', hint: mark('Team colour') },
+  { name: 'homeLogo', hint: mark('Logo image URL (for <img src>)') },
+  { name: 'awayLogo', hint: mark('Logo image URL') },
+  { name: 'clock', hint: mark('Match clock, e.g. 23:41 or HT') },
+  { name: 'extraTime', hint: mark('Stoppage time on the clock, e.g. +2:13') },
+  { name: 'addedTime', hint: mark('Announced added minutes, e.g. +3') },
+  { name: 'period', hint: mark('1H, HT, 2H or FT') },
+  { name: 'periodLabel', hint: mark('1st half, Half time, …') },
+  { name: 'tournament', hint: mark('Tournament name') },
 ] as const;
 
 export type VariableName = (typeof VARIABLES)[number]['name'];

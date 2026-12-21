@@ -2,6 +2,7 @@ import { refreshAsync, revokeAsync } from 'expo-auth-session';
 
 import { secrets } from '../lib/secrets';
 import { googleClientId, googleDiscovery } from './config';
+import { t } from '../i18n';
 
 /** Google tokens, kept in the Keychain (secure store), never in AsyncStorage. */
 export type StoredToken = {
@@ -17,7 +18,7 @@ const TOKEN_KEY = 'youtube_token';
 const EARLY_MS = 60_000;
 
 export class SignInRequiredError extends Error {
-  constructor(message = 'Sign in with Google to use your YouTube channel.') {
+  constructor(message = t('Sign in with Google to use your YouTube channel.')) {
     super(message);
     this.name = 'SignInRequiredError';
   }
@@ -49,7 +50,7 @@ export async function getAccessToken(now = Date.now()): Promise<string> {
   if (!token) throw new SignInRequiredError();
   if (now < token.expiresAt - EARLY_MS) return token.accessToken;
   if (!token.refreshToken) {
-    throw new SignInRequiredError('Your Google sign-in has expired. Sign in again.');
+    throw new SignInRequiredError(t('Your Google sign-in has expired. Sign in again.'));
   }
   // Several API calls can race here; share one refresh.
   refreshing ??= refresh(token).finally(() => {
@@ -76,7 +77,9 @@ async function refresh(token: StoredToken): Promise<string> {
       await clearToken();
       // Google expires refresh tokens after 7 days while the OAuth app is in "Testing" mode.
       throw new SignInRequiredError(
-        'Google sign-in expired (test-mode apps must sign in again every 7 days). Sign in again.',
+        t(
+          'Google sign-in expired (test-mode apps must sign in again every 7 days). Sign in again.',
+        ),
       );
     }
     throw e;

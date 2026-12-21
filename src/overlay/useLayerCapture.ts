@@ -3,6 +3,7 @@ import type { HostInstance, LayoutChangeEvent } from 'react-native';
 
 import { captureLayer, releaseLayerCapture } from '../lib/capture';
 import { useOverlayImageStore } from '../store/overlayImageStore';
+import { t } from '../i18n';
 
 type CaptureState = {
   view: HostInstance | null;
@@ -35,7 +36,10 @@ async function captureNow(id: string, st: CaptureState): Promise<void> {
     // Shown on the live screen's overlay chip, so a failure on the phone is not silent.
     useOverlayImageStore
       .getState()
-      .setError(id, `Capture failed: ${e instanceof Error ? e.message : String(e)}`);
+      .setError(
+        id,
+        t('Capture failed: {reason}', { reason: e instanceof Error ? e.message : String(e) }),
+      );
   } finally {
     st.busy = false;
     if (st.pending) {

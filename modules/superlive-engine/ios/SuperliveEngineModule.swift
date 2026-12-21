@@ -1,3 +1,4 @@
+import AVFoundation
 import ExpoModulesCore
 
 // Expo Modules DSL: `definition()` describes what JS can call.
@@ -62,6 +63,13 @@ public class SuperliveEngineModule: Module {
 
     Function("setFocusPoint") { (x: Double, y: Double) in
       Task { @MainActor in await StreamEngine.shared.setFocusPoint(x: x, y: y) }
+    }
+
+    // The first-launch intro asks up front; iOS shows each prompt only once, then just answers.
+    AsyncFunction("requestPermissions") { () async -> [String: Bool] in
+      let camera = await AVCaptureDevice.requestAccess(for: .video)
+      let microphone = await AVCaptureDevice.requestAccess(for: .audio)
+      return ["camera": camera, "microphone": microphone]
     }
 
     Function("setTorch") { (on: Bool) in

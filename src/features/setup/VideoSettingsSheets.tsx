@@ -12,6 +12,7 @@ import {
   type Fps,
 } from '../../stream/quality';
 import { colors, radius, spacing } from '../../theme';
+import { mark, useT } from '../../i18n';
 
 export type VideoSheet = 'quality' | 'fps' | null;
 
@@ -23,19 +24,20 @@ export function VideoSettingsSheets({
   open: VideoSheet;
   onOpen: (sheet: VideoSheet) => void;
 }) {
+  const t = useT();
   const { quality, fps, setQuality, setFps } = useLiveSettingsStore();
   if (open === 'quality') {
     return (
       <GlassSheet
-        title="Video Quality"
+        title={t('Video Quality')}
         onClose={() => onOpen(null)}
         maxHeight="85%"
         testID="sheet-quality"
       >
         <Text style={s.fpsLine}>
-          Your current FPS setting is {fps} FPS{' '}
+          {t('Your current FPS setting is {fps} FPS', { fps })}{' '}
           <Text style={s.link} onPress={() => onOpen('fps')} testID="quality-change-fps">
-            Change
+            {t('Change')}
           </Text>
         </Text>
         {QUALITY_IDS.map((id) => {
@@ -45,7 +47,16 @@ export function VideoSettingsSheets({
             <RadioCard
               key={id}
               title={qualityLabel(id, fps)}
-              body={`${p.description}${p.maxFps < fps ? `, up to ${p.maxFps} FPS` : ''}. Requires ${req.uploadMbps.toFixed(1)} Mbps upload speed (consumes about ${req.gbPerHour.toFixed(2)} GB/hour)`}
+              body={
+                (p.maxFps < fps
+                  ? t('{quality}, up to {max} FPS.', { quality: t(p.description), max: p.maxFps })
+                  : `${t(p.description)}.`) +
+                ' ' +
+                t('Requires {mbps} Mbps upload speed (consumes about {gb} GB/hour)', {
+                  mbps: req.uploadMbps.toFixed(1),
+                  gb: req.gbPerHour.toFixed(2),
+                })
+              }
               selected={quality === id}
               onPress={() => {
                 setQuality(id);
@@ -60,7 +71,7 @@ export function VideoSettingsSheets({
   }
   if (open === 'fps') {
     return (
-      <GlassSheet title="FPS" onClose={() => onOpen(null)} maxHeight="85%" testID="sheet-fps">
+      <GlassSheet title={t('FPS')} onClose={() => onOpen(null)} maxHeight="85%" testID="sheet-fps">
         {FPS_OPTIONS.map((f: Fps) => {
           const max = QUALITY_PRESETS[quality].maxFps;
           return (
@@ -69,8 +80,11 @@ export function VideoSettingsSheets({
               title={`${f} FPS`}
               body={
                 f > max
-                  ? `Not available at ${QUALITY_PRESETS[quality].badge}: up to ${max} FPS`
-                  : FPS_HINT[f]
+                  ? t('Not available at {badge}: up to {max} FPS', {
+                      badge: QUALITY_PRESETS[quality].badge,
+                      max,
+                    })
+                  : t(FPS_HINT[f])
               }
               selected={effectiveFps(quality, fps) === f}
               disabled={f > max}
@@ -82,7 +96,9 @@ export function VideoSettingsSheets({
             />
           );
         })}
-        <Text style={s.fpsLine}>Your current FPS setting is {effectiveFps(quality, fps)} FPS</Text>
+        <Text style={s.fpsLine}>
+          {t('Your current FPS setting is {fps} FPS', { fps: effectiveFps(quality, fps) })}
+        </Text>
       </GlassSheet>
     );
   }
@@ -90,11 +106,11 @@ export function VideoSettingsSheets({
 }
 
 const FPS_HINT: Record<Fps, string> = {
-  24: 'Film look, lowest data use',
-  25: 'PAL standard (Europe, Asia)',
-  30: 'Recommended for most streams',
-  50: 'Smooth motion, PAL regions. Uses about 50% more data',
-  60: 'Smoothest motion for fast sports. Uses about 50% more data',
+  24: mark('Film look, lowest data use'),
+  25: mark('PAL standard (Europe, Asia)'),
+  30: mark('Recommended for most streams'),
+  50: mark('Smooth motion, PAL regions. Uses about 50% more data'),
+  60: mark('Smoothest motion for fast sports. Uses about 50% more data'),
 };
 
 function RadioCard({

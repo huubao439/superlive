@@ -3,6 +3,7 @@
  * https://developers.facebook.com/docs/live-video-api/
  */
 import { GRAPH_BASE } from './config';
+import { t } from '../i18n';
 
 export type FacebookUser = { id: string; name: string; pictureUrl?: string };
 
@@ -61,19 +62,26 @@ export function friendlyFacebookError(
   apiMessage: string,
 ): string {
   if (subcode === 1363120) {
-    return 'Facebook only allows live video from accounts that are at least 60 days old.';
+    return t('Facebook only allows live video from accounts that are at least 60 days old.');
   }
   if (subcode === 1363144) {
-    return 'Facebook needs a profile to have at least 100 followers before it can go live. Stream to a Page instead.';
+    return t(
+      'Facebook needs a profile to have at least 100 followers before it can go live. Stream to a Page instead.',
+    );
   }
-  if (code === 190) return 'Your Facebook sign-in has expired. Sign in again.';
+  if (code === 190) return t('Your Facebook sign-in has expired. Sign in again.');
   if (code === 4 || code === 17 || code === 32 || code === 613) {
-    return 'Facebook API limit reached. Wait a few minutes and try again.';
+    return t('Facebook API limit reached. Wait a few minutes and try again.');
   }
   if (code === 10 || code === 200 || (code !== undefined && code >= 200 && code < 300)) {
-    return `SuperLive is missing a Facebook permission (${apiMessage}). Sign out, sign in again and allow everything it asks for. While the Meta app is in development mode, only people with a role on the app can grant these permissions.`;
+    return t(
+      'SuperLive is missing a Facebook permission ({apiMessage}). Sign out, sign in again and allow everything it asks for. While the Meta app is in development mode, only people with a role on the app can grant these permissions.',
+      { apiMessage },
+    );
   }
-  return `Facebook error${code !== undefined ? ` ${code}` : ''}: ${apiMessage}`;
+  return code !== undefined
+    ? t('Facebook error {code}: {apiMessage}', { code, apiMessage })
+    : t('Facebook error: {apiMessage}', { apiMessage });
 }
 
 type Params = Record<string, string | undefined>;
@@ -146,7 +154,7 @@ export function createFacebookApi(
     };
     if (!res.ok || json.error) {
       const err = json.error;
-      const message = err?.message ?? res.statusText ?? 'request failed';
+      const message = err?.message ?? res.statusText ?? t('request failed');
       throw new FacebookError(
         res.status,
         err?.code,

@@ -1,6 +1,7 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
 
 import type { BannerOverlay, ImageOverlay, TickerOverlay } from '../types';
+import { useT } from '../../i18n';
 
 export type BannerConfig = Pick<BannerOverlay, 'title' | 'subtitle' | 'bgColor' | 'textColor'>;
 export type TickerConfig = Pick<TickerOverlay, 'text' | 'bgColor' | 'textColor'>;
@@ -48,6 +49,7 @@ export function ImageView({
   config: ImageConfig;
   onImageLoad?: () => void;
 }) {
+  const t = useT();
   return (
     <View style={{ width: config.w, height: config.h }}>
       {config.uri ? (
@@ -59,7 +61,7 @@ export function ImageView({
         />
       ) : (
         <View style={s.imageEmpty}>
-          <Text style={s.imageEmptyText}>Choose an image</Text>
+          <Text style={s.imageEmptyText}>{t('Choose an image')}</Text>
         </View>
       )}
     </View>

@@ -11,6 +11,7 @@ import type {
   BoardState,
   DeviceStatusEvent,
   OverlayLayer,
+  PermissionResult,
   SuperliveEngineApi,
   SuperliveEngineEvents,
   StreamStatusEvent,
@@ -168,6 +169,23 @@ class SuperliveEngineModule
   setFocusPoint(x: number, y: number): void {
     mockState.log(`setFocusPoint ${x.toFixed(2)},${y.toFixed(2)}`);
     mockState.set({ focus: { x, y } });
+  }
+
+  async requestPermissions(): Promise<PermissionResult> {
+    const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    const ask = async (constraints: MediaStreamConstraints) => {
+      if (!media?.getUserMedia) return false;
+      try {
+        const stream = await media.getUserMedia(constraints);
+        stream.getTracks().forEach((track) => track.stop());
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const result = { camera: await ask({ video: true }), microphone: await ask({ audio: true }) };
+    mockState.log(`requestPermissions camera=${result.camera} microphone=${result.microphone}`);
+    return result;
   }
 
   setTorch(on: boolean): void {

@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, radius, spacing, type } from '../theme';
 import { Glass } from './Glass';
+import { useT } from '../i18n';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -40,6 +41,7 @@ export function ScreenHeader({
   right?: ReactNode;
   large?: boolean;
 }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const goBack = onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')));
   // Short screens (small iPhones, any phone on its side) get a smaller title so pages fit.
@@ -66,7 +68,7 @@ export function ScreenHeader({
             onPress={goBack}
             hitSlop={12}
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('Back')}
             testID="header-back"
           >
             <Ionicons name="arrow-back" size={28} color={colors.text} />
@@ -388,13 +390,14 @@ export function Fab({
   testID?: string;
   round?: boolean;
 }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={label ?? 'Add'}
+      accessibilityLabel={label ?? t('Add')}
       testID={testID}
       style={({ pressed }) => [
         styles.fab,

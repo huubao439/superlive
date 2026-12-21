@@ -1,4 +1,4 @@
-/**
+import { t } from '../i18n'; /**
  * Minimal YouTube Data API v3 client for live streaming (quota: 1 unit per call).
  * https://developers.google.com/youtube/v3/live/docs
  */
@@ -97,27 +97,42 @@ export function friendlyYouTubeError(
 ): string {
   switch (reason) {
     case 'liveStreamingNotEnabled':
-      return "Live streaming isn't enabled on this YouTube channel. Turn it on at youtube.com/features (it needs phone verification and can take up to 24 hours), then try again.";
+      return t(
+        "Live streaming isn't enabled on this YouTube channel. Turn it on at youtube.com/features (it needs phone verification and can take up to 24 hours), then try again.",
+      );
     case 'livePermissionBlocked':
-      return 'YouTube has blocked live streaming on this channel. Check YouTube Studio for restrictions or strikes.';
+      return t(
+        'YouTube has blocked live streaming on this channel. Check YouTube Studio for restrictions or strikes.',
+      );
     case 'insufficientLivePermissions':
-      return 'This Google account is not allowed to create live streams on the channel.';
+      return t('This Google account is not allowed to create live streams on the channel.');
     case 'userBroadcastsExceedLimit':
-      return 'YouTube says this channel has too many scheduled broadcasts. Delete old ones in YouTube Studio.';
+      return t(
+        'YouTube says this channel has too many scheduled broadcasts. Delete old ones in YouTube Studio.',
+      );
     case 'userRequestsExceedRateLimit':
     case 'rateLimitExceeded':
     case 'quotaExceeded':
-      return 'YouTube API limit reached. Wait a few minutes (the daily quota resets at midnight Pacific time).';
+      return t(
+        'YouTube API limit reached. Wait a few minutes (the daily quota resets at midnight Pacific time).',
+      );
     case 'invalidScheduledStartTime':
-      return 'The start time must be in the future.';
+      return t('The start time must be in the future.');
     case 'concurrentBroadcastsExceedLimit':
-      return 'Another broadcast is already live on this channel. End it in YouTube Studio first.';
+      return t(
+        'Another broadcast is already live on this channel. End it in YouTube Studio first.',
+      );
   }
-  if (status === 401) return 'Your Google sign-in has expired. Sign in again.';
+  if (status === 401) return t('Your Google sign-in has expired. Sign in again.');
   if (status === 403 && /scope|permission/i.test(apiMessage)) {
-    return 'SuperLive is missing permission to manage your YouTube channel. Sign out and sign in again, and allow YouTube access.';
+    return t(
+      'SuperLive is missing permission to manage your YouTube channel. Sign out and sign in again, and allow YouTube access.',
+    );
   }
-  return `YouTube error ${status}${reason ? ` (${reason})` : ''}: ${apiMessage}`;
+  return t('YouTube error {status}: {apiMessage}', {
+    status: reason ? `${status} (${reason})` : status,
+    apiMessage,
+  });
 }
 
 type Query = Record<string, string | undefined>;
@@ -146,7 +161,7 @@ export function createYouTubeApi(
     if (!res.ok) {
       const err = (json as { error?: { message?: string; errors?: { reason?: string }[] } }).error;
       const reason = err?.errors?.[0]?.reason;
-      const message = err?.message ?? res.statusText ?? 'request failed';
+      const message = err?.message ?? res.statusText ?? t('request failed');
       throw new YouTubeError(res.status, reason, friendlyYouTubeError(res.status, reason, message));
     }
     return json as T;
@@ -165,7 +180,7 @@ export function createYouTubeApi(
       if (!item) return null;
       return {
         id: item.id,
-        title: item.snippet?.title ?? 'YouTube channel',
+        title: item.snippet?.title ?? t('YouTube channel'),
         thumbnailUrl: item.snippet?.thumbnails?.default?.url,
       };
     },
@@ -267,7 +282,7 @@ export function createYouTubeApi(
         throw new YouTubeError(
           res.status,
           reason,
-          friendlyYouTubeError(res.status, reason, err?.message ?? 'thumbnail upload failed'),
+          friendlyYouTubeError(res.status, reason, err?.message ?? t('thumbnail upload failed')),
         );
       }
     },
@@ -287,7 +302,11 @@ export function createYouTubeApi(
       );
       const ingest = toIngest(r);
       if (!ingest) {
-        throw new YouTubeError(500, 'noIngestionInfo', 'YouTube did not return an ingest address.');
+        throw new YouTubeError(
+          500,
+          'noIngestionInfo',
+          t('YouTube did not return an ingest address.'),
+        );
       }
       return ingest;
     },

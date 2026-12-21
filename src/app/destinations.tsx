@@ -18,6 +18,7 @@ import {
   type Platform,
 } from '../stream/destinations';
 import { colors, spacing } from '../theme';
+import { useT } from '../i18n';
 
 const PLATFORM_OPTIONS = (Object.keys(PLATFORM_LABELS) as Platform[]).map((p) => ({
   value: p,
@@ -26,6 +27,7 @@ const PLATFORM_OPTIONS = (Object.keys(PLATFORM_LABELS) as Platform[]).map((p) =>
 
 /** Saved stream-key destinations (YouTube / Facebook / any RTMP server). ?platform= filters the list. */
 export default function DestinationsScreen() {
+  const t = useT();
   const params = useLocalSearchParams<{ platform?: Platform }>();
   const filter =
     params.platform && params.platform in PLATFORM_LABELS ? params.platform : undefined;
@@ -41,8 +43,8 @@ export default function DestinationsScreen() {
   const onDelete = async (d: Destination) => {
     if (
       await confirm(
-        'Delete destination?',
-        `"${d.name}" and its saved stream key will be removed.`,
+        t('Delete destination?'),
+        t('"{name}" and its saved stream key will be removed.', { name: d.name }),
         'Delete',
       )
     ) {
@@ -56,8 +58,10 @@ export default function DestinationsScreen() {
         <ScreenHeader
           title={
             filter
-              ? `${filter === 'custom' ? 'RTMP' : PLATFORM_LABELS[filter]} stream key`
-              : 'Stream keys'
+              ? t('{platform} stream key', {
+                  platform: filter === 'custom' ? 'RTMP' : PLATFORM_LABELS[filter],
+                })
+              : t('Stream keys')
           }
         />
       }
@@ -71,7 +75,7 @@ export default function DestinationsScreen() {
         />
       ) : (
         <Button
-          label="+ Add destination"
+          label={t('+ Add destination')}
           variant="primary"
           size="lg"
           onPress={() => setEditing('new')}
@@ -79,7 +83,9 @@ export default function DestinationsScreen() {
         />
       )}
 
-      {destinations.length > 0 && <SectionTitle>Saved ({destinations.length})</SectionTitle>}
+      {destinations.length > 0 && (
+        <SectionTitle>{t('Saved ({n})', { n: destinations.length })}</SectionTitle>
+      )}
       {destinations.map((d) => {
         const selected = d.id === selectedId;
         return (
@@ -95,17 +101,17 @@ export default function DestinationsScreen() {
                 <Text style={styles.name} numberOfLines={1}>
                   {d.name}
                 </Text>
-                <Text style={styles.platform}>{PLATFORM_LABELS[d.platform]}</Text>
+                <Text style={styles.platform}>{t(PLATFORM_LABELS[d.platform])}</Text>
               </View>
               <Text style={styles.url} numberOfLines={1}>
                 {d.serverUrl}
               </Text>
               <Text style={[styles.key, !d.hasKey && { color: colors.warn }]}>
-                {d.hasKey ? 'Stream key saved securely' : 'No stream key'}
+                {d.hasKey ? t('Stream key saved securely') : t('No stream key')}
               </Text>
               <View style={styles.actions}>
                 <Button
-                  label="Use for this stream"
+                  label={t('Use for this stream')}
                   size="sm"
                   variant="danger"
                   onPress={() => {
@@ -120,8 +126,13 @@ export default function DestinationsScreen() {
                   }}
                   testID={`dest-use-${d.name}`}
                 />
-                <Button label="Edit" size="sm" onPress={() => setEditing(d)} />
-                <Button label="Delete" size="sm" variant="ghost" onPress={() => void onDelete(d)} />
+                <Button label={t('Edit')} size="sm" onPress={() => setEditing(d)} />
+                <Button
+                  label={t('Delete')}
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => void onDelete(d)}
+                />
               </View>
             </Card>
           </Pressable>
@@ -140,6 +151,7 @@ function DestinationForm({
   defaultPlatform: Platform;
   onDone: () => void;
 }) {
+  const t = useT();
   const save = useDestinationStore((s) => s.save);
   const [draft, setDraft] = useState<DestinationDraft>({
     name: initial?.name ?? (defaultPlatform === 'custom' ? '' : PLATFORM_LABELS[defaultPlatform]),
@@ -176,7 +188,7 @@ function DestinationForm({
 
   return (
     <Card>
-      <SectionTitle>{initial ? 'Edit destination' : 'New destination'}</SectionTitle>
+      <SectionTitle>{initial ? t('Edit destination') : t('New destination')}</SectionTitle>
       <Segmented
         options={PLATFORM_OPTIONS}
         value={draft.platform}
@@ -184,15 +196,15 @@ function DestinationForm({
         testIDPrefix="dest-platform"
       />
       <Field
-        label="Name"
+        label={t('Name')}
         value={draft.name}
         onChangeText={(name) => update({ name })}
-        placeholder="e.g. My YouTube"
+        placeholder={t('e.g. My YouTube')}
         error={errors.name}
         testID="dest-name"
       />
       <Field
-        label="Server URL"
+        label={t('Server URL')}
         value={draft.serverUrl}
         onChangeText={(serverUrl) => update({ serverUrl })}
         autoCapitalize="none"
@@ -200,9 +212,9 @@ function DestinationForm({
         error={errors.serverUrl}
         hint={
           draft.platform === 'facebook'
-            ? 'Facebook requires RTMPS. Copy the key from Facebook Live Producer.'
+            ? t('Facebook requires RTMPS. Copy the key from Facebook Live Producer.')
             : draft.platform === 'custom'
-              ? 'Android emulator: rtmp://10.0.2.2:1935/live · iPhone: rtmp://<PC-IP>:1935/live'
+              ? t('Android emulator: rtmp://10.0.2.2:1935/live · iPhone: rtmp://<PC-IP>:1935/live')
               : undefined
         }
         testID="dest-url"
@@ -212,7 +224,7 @@ function DestinationForm({
           {servers.map((s) => (
             <Button
               key={s}
-              label={s.startsWith('rtmps') ? 'Use RTMPS' : 'Use RTMP'}
+              label={s.startsWith('rtmps') ? t('Use RTMPS') : t('Use RTMP')}
               size="sm"
               variant={draft.serverUrl === s ? 'primary' : 'secondary'}
               onPress={() => update({ serverUrl: s })}
@@ -221,27 +233,29 @@ function DestinationForm({
         </View>
       )}
       <Field
-        label="Stream key"
+        label={t('Stream key')}
         value={draft.streamKey}
         onChangeText={(streamKey) => update({ streamKey })}
         autoCapitalize="none"
         secureTextEntry={!showKey}
-        placeholder={initial?.hasKey ? 'Saved (leave empty to keep it)' : 'Paste the stream key'}
+        placeholder={
+          initial?.hasKey ? t('Saved (leave empty to keep it)') : t('Paste the stream key')
+        }
         error={errors.streamKey}
-        hint="Stored only in secure storage on this device."
+        hint={t('Stored only in secure storage on this device.')}
         testID="dest-key"
       />
       <Button
-        label={showKey ? 'Hide key' : 'Show key'}
+        label={showKey ? t('Hide key') : t('Show key')}
         size="sm"
         variant="ghost"
         onPress={() => setShowKey((v) => !v)}
         style={{ alignSelf: 'flex-start' }}
       />
       <View style={styles.actions}>
-        <Button label="Cancel" onPress={onDone} style={{ flex: 1 }} />
+        <Button label={t('Cancel')} onPress={onDone} style={{ flex: 1 }} />
         <Button
-          label={saving ? 'Saving…' : 'Save'}
+          label={saving ? t('Saving…') : t('Save')}
           variant="primary"
           onPress={() => void onSave()}
           disabled={saving}

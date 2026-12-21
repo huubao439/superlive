@@ -4,9 +4,11 @@ import { useOverlayImageStore } from '../../store/overlayImageStore';
 import { renderHtml } from '../html/renderHtml';
 import { overlayDocument } from '../html/variables';
 import type { WebPageCaptureProps } from './WebPageCapture';
+import { mark, t } from '../../i18n';
 
-export const WEB_PREVIEW_BLOCKED =
-  'This site does not allow the browser preview to read it. The iPhone app loads it directly.';
+export const WEB_PREVIEW_BLOCKED = mark(
+  'This site does not allow the browser preview to read it. The iPhone app loads it directly.',
+);
 
 /**
  * Web preview of an embed-URL overlay. A browser can't read another site's pixels, so this fetches
@@ -28,7 +30,7 @@ export function WebPageCapture({
       const store = useOverlayImageStore.getState();
       try {
         const res = await fetch(url, { mode: 'cors' });
-        if (!res.ok) throw new Error(`The page answered ${res.status}`);
+        if (!res.ok) throw new Error(t('The page answered {status}', { status: res.status }));
         const html = await res.text();
         const base = `<base href="${url.replace(/"/g, '&quot;')}">`;
         const withBase = /<head[^>]*>/i.test(html)
@@ -46,7 +48,7 @@ export function WebPageCapture({
       } catch (e) {
         if (cancelled) return;
         const msg =
-          e instanceof TypeError ? WEB_PREVIEW_BLOCKED : String((e as Error).message ?? e);
+          e instanceof TypeError ? t(WEB_PREVIEW_BLOCKED) : String((e as Error).message ?? e);
         store.setError(id, msg);
       }
     };

@@ -12,6 +12,7 @@ import {
 
 import { colors, radius, spacing, SWATCHES } from '../theme';
 import { RedSwitch } from './kit';
+import { useT } from '../i18n';
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'ok';
 
@@ -87,6 +88,8 @@ export function Segmented<T extends string>({
   /** Keep every option on one row (tab bars): equal widths, labels on one line. */
   oneRow?: boolean;
 }) {
+  // Option lists are defined outside components (marked with mark()), so they are translated here.
+  const t = useT();
   return (
     <View style={[styles.segmented, oneRow && { flexWrap: 'nowrap' }]}>
       {options.map((o) => {
@@ -105,9 +108,9 @@ export function Segmented<T extends string>({
               numberOfLines={oneRow ? 1 : undefined}
               adjustsFontSizeToFit={oneRow}
             >
-              {o.label}
+              {t(o.label)}
             </Text>
-            {o.hint ? <Text style={styles.segmentHint}>{o.hint}</Text> : null}
+            {o.hint ? <Text style={styles.segmentHint}>{t(o.hint)}</Text> : null}
           </Pressable>
         );
       })}
@@ -197,6 +200,7 @@ export function ColorPicker({
   value: string;
   onChange: (c: string) => void;
 }) {
+  const t = useT();
   return (
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
@@ -204,7 +208,7 @@ export function ColorPicker({
         {SWATCHES.map((c) => (
           <Pressable
             key={c}
-            accessibilityLabel={`colour ${c}`}
+            accessibilityLabel={t('colour {c}', { c })}
             onPress={() => onChange(c)}
             style={[
               styles.swatch,

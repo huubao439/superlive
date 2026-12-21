@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import type { FacebookTarget } from '../facebook/api';
 import type { Platform } from '../stream/destinations';
+import { t } from '../i18n';
 
 /** What the next Go Live streams to, chosen on the platform pages. */
 export type LiveTarget =
@@ -33,21 +34,28 @@ export const useLiveTargetStore = create<LiveTargetState>()((set) => ({
   setTarget: (target) => set({ target }),
 }));
 
-export function describeTarget(t: LiveTarget): {
+export function describeTarget(target: LiveTarget): {
   platform: Platform;
   title: string;
   detail: string;
 } {
-  switch (t.kind) {
+  switch (target.kind) {
     case 'youtube':
-      return { platform: 'youtube', title: t.title, detail: `YouTube event · ${t.privacy}` };
+      return {
+        platform: 'youtube',
+        title: target.title,
+        detail: t('YouTube event · {privacy}', { privacy: target.privacy }),
+      };
     case 'facebook':
       return {
         platform: 'facebook',
-        title: t.title || 'Facebook live video',
-        detail: `Facebook · ${t.target.kind === 'page' ? 'Page' : 'profile'}: ${t.target.name}`,
+        title: target.title || t('Facebook live video'),
+        detail:
+          target.target.kind === 'page'
+            ? t('Facebook · Page: {name}', { name: target.target.name })
+            : t('Facebook · profile: {name}', { name: target.target.name }),
       };
     case 'key':
-      return { platform: t.platform, title: t.name, detail: 'Stream key' };
+      return { platform: target.platform, title: target.name, detail: t('Stream key') };
   }
 }

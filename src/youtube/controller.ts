@@ -3,6 +3,7 @@ import { useYouTubeStore } from '../store/youtubeStore';
 import { createYouTubeApi, type Channel, type YouTubeEvent } from './api';
 import { endYouTubeLive, ensureYouTubeLive, prepareYouTubeEvent } from './session';
 import { getAccessToken, revokeAndClear } from './tokens';
+import { t } from '../i18n';
 
 /**
  * App-level YouTube operations: glue between the API, the engine and the YouTube store.
@@ -23,7 +24,9 @@ export async function startYouTubeEvent(
   const open = store().current;
   if (open && open.broadcastId !== event.id) {
     throw new Error(
-      'Another YouTube broadcast from an earlier stream is still open. End it from the Live screen first.',
+      t(
+        'Another YouTube broadcast from an earlier stream is still open. End it from the Live screen first.',
+      ),
     );
   }
   const live = await prepareYouTubeEvent(youtubeApi, event);
@@ -48,10 +51,16 @@ export async function startYouTubeEvent(
 
 /** After a failed stream: reconnect to the same broadcast (same watch link). */
 export async function retryYouTubeStream(): Promise<void> {
+  const current = store().current;
+  if (!current) return;
   if (!ingest) {
-    throw new Error(
-      'The ingest key for this broadcast is no longer in memory (the app was restarted). Pick the event again from the YouTube page.',
-    );
+    // After a restart the key is gone from memory: ask YouTube again for the same stream.
+    const live = await prepareYouTubeEvent(youtubeApi, {
+      id: current.broadcastId,
+      title: current.title,
+      boundStreamId: current.streamId,
+    });
+    ingest = { rtmpUrl: live.rtmpUrl, streamKey: live.streamKey };
   }
   store().patchCurrent({ phase: 'starting', message: undefined });
   await engine.startStream(ingest.rtmpUrl, ingest.streamKey);
@@ -59,7 +68,8 @@ export async function retryYouTubeStream(): Promise<void> {
 }
 
 export function canRetryYouTubeStream(): boolean {
-  return ingest !== null;
+  // The key is fetched again when it is not in memory (after a restart).
+  return store().current !== null;
 }
 
 /** Ends the current broadcast (if it went live) and remembers its link. */
@@ -81,7 +91,9 @@ export async function endYouTubeBroadcast(): Promise<void> {
       watchUrl: current.watchUrl,
       title: current.title,
       outcome: 'error',
-      message: `Could not end the broadcast: ${e instanceof Error ? e.message : String(e)}. End it in YouTube Studio.`,
+      message: t('Could not end the broadcast: {reason}. End it in YouTube Studio.', {
+        reason: e instanceof Error ? e.message : String(e),
+      }),
       endedAt: Date.now(),
     });
   }
@@ -103,8 +115,9 @@ async function superviseGoLive(): Promise<void> {
     else if (result === 'timeout') {
       store().patchCurrent({
         phase: 'waiting',
-        message:
+        message: t(
           "YouTube hasn't started the broadcast yet. The video is being sent; check YouTube Studio.",
+        ),
       });
     }
   } catch (e) {
@@ -121,7 +134,9 @@ export async function loadYouTubeAccount(): Promise<Channel> {
   const channel = await youtubeApi.getMyChannel();
   if (!channel) {
     throw new Error(
-      'This Google account has no YouTube channel. Create one at youtube.com, then sign in again.',
+      t(
+        'This Google account has no YouTube channel. Create one at youtube.com, then sign in again.',
+      ),
     );
   }
   store().setAccount(channel);

@@ -11,17 +11,19 @@ import { useFacebookStore } from '../../store/facebookStore';
 import { useMatchStore } from '../../store/matchStore';
 import { colors, radius, spacing } from '../../theme';
 import { defaultBroadcastTitle } from '../../youtube/session';
+import { mark, useT } from '../../i18n';
 
 const PRIVACY: { value: FacebookPrivacy; label: string }[] = [
-  { value: 'EVERYONE', label: 'Public' },
-  { value: 'ALL_FRIENDS', label: 'Friends' },
-  { value: 'SELF', label: 'Only me' },
+  { value: 'EVERYONE', label: mark('Public') },
+  { value: 'ALL_FRIENDS', label: mark('Friends') },
+  { value: 'SELF', label: mark('Only me') },
 ];
 
 const SEVEN_DAYS = 7 * 24 * 60 * 60_000;
 
 /** New Facebook live video on the chosen profile or Page (scheduling up to 7 days ahead). */
 export default function CreateFacebookEventScreen() {
+  const t = useT();
   const setup = useMatchStore((s) => s.setup);
   const target = useFacebookStore((s) => s.target);
   const privacy = useFacebookStore((s) => s.privacy);
@@ -35,8 +37,8 @@ export default function CreateFacebookEventScreen() {
 
   if (!target) {
     return (
-      <Page header={<ScreenHeader title="Create Live" centered />}>
-        <Text style={kitStyles.muted}>Sign in and choose a profile or Page first.</Text>
+      <Page header={<ScreenHeader title={t('Create Live')} centered />}>
+        <Text style={kitStyles.muted}>{t('Sign in and choose a profile or Page first.')}</Text>
       </Page>
     );
   }
@@ -45,17 +47,17 @@ export default function CreateFacebookEventScreen() {
     setError(null);
     setScheduleError(undefined);
     if (!title.trim()) {
-      setError('Give the live video a title.');
+      setError(t('Give the live video a title.'));
       return;
     }
     if (scheduledAt !== null) {
       // Facebook wants at least ~10 minutes' notice and at most 7 days.
       if (scheduledAt < Date.now() + 10 * 60_000) {
-        setScheduleError('Pick a time at least 10 minutes from now.');
+        setScheduleError(t('Pick a time at least 10 minutes from now.'));
         return;
       }
       if (scheduledAt > Date.now() + SEVEN_DAYS) {
-        setScheduleError('Facebook allows scheduling up to 7 days ahead.');
+        setScheduleError(t('Facebook allows scheduling up to 7 days ahead.'));
         return;
       }
     }
@@ -77,10 +79,10 @@ export default function CreateFacebookEventScreen() {
 
   return (
     <Page
-      header={<ScreenHeader title="Create Live" centered />}
+      header={<ScreenHeader title={t('Create Live')} centered />}
       footer={
         <RedButton
-          label="Create Live"
+          label={t('Create Live')}
           busy={busy}
           onPress={() => void onCreate()}
           testID="event-create"
@@ -92,7 +94,7 @@ export default function CreateFacebookEventScreen() {
         <View style={{ flex: 1 }}>
           <Text style={styles.postName}>{target.name}</Text>
           <Text style={kitStyles.muted}>
-            {target.kind === 'page' ? 'Facebook Page' : 'Your profile'}
+            {target.kind === 'page' ? t('Facebook Page') : t('Your profile')}
           </Text>
         </View>
       </View>
@@ -105,7 +107,7 @@ export default function CreateFacebookEventScreen() {
       />
       {target.kind === 'profile' ? (
         <ChipsRow
-          label="Who can watch"
+          label={t('Who can watch')}
           options={PRIVACY}
           value={privacy}
           onChange={setPrivacy}

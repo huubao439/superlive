@@ -1,5 +1,6 @@
 import type { VideoConfig } from '../engine';
 import type { Orientation } from '../overlay/geometry';
+import { mark } from '../i18n';
 
 export type QualityId = '480p' | '720p' | '1080p' | '1440p';
 export type Fps = VideoConfig['fps'];
@@ -28,7 +29,7 @@ export const QUALITY_PRESETS: Record<QualityId, QualityPreset> = {
   '1440p': {
     id: '1440p',
     badge: '2K',
-    description: 'Super quality',
+    description: mark('Super quality'),
     width: 2560,
     height: 1440,
     bitrateKbps: 9000,
@@ -37,7 +38,7 @@ export const QUALITY_PRESETS: Record<QualityId, QualityPreset> = {
   '1080p': {
     id: '1080p',
     badge: 'FHD',
-    description: 'Perfect quality',
+    description: mark('Perfect quality'),
     width: 1920,
     height: 1080,
     bitrateKbps: 4500,
@@ -46,7 +47,7 @@ export const QUALITY_PRESETS: Record<QualityId, QualityPreset> = {
   '720p': {
     id: '720p',
     badge: 'HD',
-    description: 'High quality',
+    description: mark('High quality'),
     width: 1280,
     height: 720,
     bitrateKbps: 2500,
@@ -55,7 +56,7 @@ export const QUALITY_PRESETS: Record<QualityId, QualityPreset> = {
   '480p': {
     id: '480p',
     badge: 'SD',
-    description: 'Fastest but low quality',
+    description: mark('Fastest but low quality'),
     width: 854,
     height: 480,
     bitrateKbps: 1200,

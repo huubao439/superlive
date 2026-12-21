@@ -40,15 +40,16 @@ import { useOverlayStore } from '../store/overlayStore';
 import { QUALITY_PRESETS } from '../stream/quality';
 import { bitrateWarning, deviceWarnings, type Warning } from '../stream/reliability';
 import { colors, spacing } from '../theme';
+import { mark, useT } from '../i18n';
 
 const STATUS_LABEL = {
-  idle: 'PREVIEW',
-  connecting: 'CONNECTING…',
+  idle: mark('PREVIEW'),
+  connecting: mark('CONNECTING…'),
   live: '●',
-  reconnecting: 'RECONNECTING…',
-  failed: 'FAILED',
-  stopped: 'STOPPED',
-} as const;
+  reconnecting: mark('RECONNECTING…'),
+  failed: mark('FAILED'),
+  stopped: mark('STOPPED'),
+};
 
 type Panel = 'overlays' | 'match' | null;
 
@@ -65,6 +66,7 @@ function watchLink(t: LiveTarget | null): string | null {
  * (centre), zoom (right). Tap the picture to focus, pinch to zoom.
  */
 export default function LiveScreen() {
+  const t = useT();
   const config = useEnginePreview();
   const orientation = useLiveSettingsStore((s) => s.orientation);
   const quality = useLiveSettingsStore((s) => s.quality);
@@ -114,9 +116,9 @@ export default function LiveScreen() {
 
   const stop = async () => {
     const detail = hasOpenBroadcast()
-      ? 'The broadcast ends for all viewers. The recording stays on your channel / Page.'
-      : 'The stream ends for all viewers.';
-    if (!(await confirm('End the stream?', detail, 'End stream'))) return;
+      ? t('The broadcast ends for all viewers. The recording stays on your channel / Page.')
+      : t('The stream ends for all viewers.');
+    if (!(await confirm(t('End the stream?'), detail, t('End stream')))) return;
     await stopLive();
     leave();
   };
@@ -158,7 +160,12 @@ export default function LiveScreen() {
   const battery = device?.batteryLevel != null ? `${Math.round(device.batteryLevel * 100)}%` : null;
   const kbpsText =
     status.status === 'reconnecting'
-      ? `no signal · attempt ${status.attempt ?? 1}${status.secondsLeft !== undefined ? ` · ${status.secondsLeft} s left` : ''}`
+      ? status.secondsLeft !== undefined
+        ? t('no signal · attempt {n} · {s} s left', {
+            n: status.attempt ?? 1,
+            s: status.secondsLeft,
+          })
+        : t('no signal · attempt {n}', { n: status.attempt ?? 1 })
       : `${active && stats ? stats.bitrateKbps : 0} Kbps`;
 
   const side = { left: insets.left + spacing.md, right: insets.right + spacing.md };
@@ -192,7 +199,7 @@ export default function LiveScreen() {
       >
         {status.status === 'idle' || status.status === 'stopped'
           ? ''
-          : `${STATUS_LABEL[status.status]}  `}
+          : `${t(STATUS_LABEL[status.status])}  `}
         {formatDuration(active ? (stats?.durationSec ?? 0) : 0)}
       </Text>
     </Glass>
@@ -202,7 +209,7 @@ export default function LiveScreen() {
       {link ? (
         <RoundIcon
           icon="share-outline"
-          label="Share watch link"
+          label={t('Share watch link')}
           size={btn}
           onPress={() => void Share.share({ message: link, url: link })}
           testID="live-share"
@@ -210,7 +217,7 @@ export default function LiveScreen() {
       ) : null}
       <RoundIcon
         icon="football-outline"
-        label="Match"
+        label={t('Match')}
         size={btn}
         onPress={() => setPanel(panel === 'match' ? null : 'match')}
         active={panel === 'match'}
@@ -218,7 +225,7 @@ export default function LiveScreen() {
       />
       <RoundIcon
         icon="layers"
-        label="Overlays"
+        label={t('Overlays')}
         size={btn}
         badge={String(shown)}
         onPress={() => setPanel(panel === 'overlays' ? null : 'overlays')}
@@ -227,7 +234,7 @@ export default function LiveScreen() {
       />
       <RoundIcon
         icon="close"
-        label={active ? 'End stream' : 'Close'}
+        label={active ? t('End stream') : t('Close')}
         size={btn}
         onPress={() => void close()}
         testID="live-back"
@@ -296,12 +303,12 @@ export default function LiveScreen() {
         {preview.state !== 'ok' ? (
           <Note
             level={preview.state === 'failed' ? 'danger' : 'warn'}
-            text={preview.message ?? 'Restarting the camera…'}
+            text={preview.message ?? t('Restarting the camera…')}
             testID="live-camera-note"
             action={
               preview.state === 'failed'
                 ? {
-                    label: 'Restart camera',
+                    label: t('Restart camera'),
                     onPress: () => void restartCamera(config),
                     testID: 'live-restart-camera',
                   }
@@ -312,7 +319,9 @@ export default function LiveScreen() {
         {status.status === 'reconnecting' ? (
           <Note
             level="warn"
-            text="Connection lost. Reconnecting automatically; viewers will see the stream resume."
+            text={t(
+              'Connection lost. Reconnecting automatically; viewers will see the stream resume.',
+            )}
           />
         ) : null}
         {status.status === 'failed' && status.message ? (
@@ -325,7 +334,7 @@ export default function LiveScreen() {
         {!target && !active && !hasOpenBroadcast() ? (
           <Note
             level="warn"
-            text="Choose where to go live first (YouTube, Facebook or a stream key)."
+            text={t('Choose where to go live first (YouTube, Facebook or a stream key).')}
           />
         ) : null}
       </View>
@@ -354,7 +363,7 @@ export default function LiveScreen() {
       >
         <RoundIcon
           icon={narrow ? 'add' : 'remove'}
-          label={narrow ? 'Zoom in' : 'Zoom out'}
+          label={narrow ? t('Zoom in') : t('Zoom out')}
           size={btn - 6}
           onPress={() => changeZoom(zoom + (narrow ? ZOOM_STEP : -ZOOM_STEP))}
           testID={narrow ? 'live-zoom-in' : 'live-zoom-out'}
@@ -362,7 +371,7 @@ export default function LiveScreen() {
         <Pressable
           onPress={() => changeZoom(1)}
           accessibilityRole="button"
-          accessibilityLabel="Reset zoom"
+          accessibilityLabel={t('Reset zoom')}
           testID="live-zoom"
           style={styles.zoomPill}
         >
@@ -370,7 +379,7 @@ export default function LiveScreen() {
         </Pressable>
         <RoundIcon
           icon={narrow ? 'remove' : 'add'}
-          label={narrow ? 'Zoom out' : 'Zoom in'}
+          label={narrow ? t('Zoom out') : t('Zoom in')}
           size={btn - 6}
           onPress={() => changeZoom(zoom + (narrow ? -ZOOM_STEP : ZOOM_STEP))}
           testID={narrow ? 'live-zoom-out' : 'live-zoom-in'}
@@ -389,7 +398,7 @@ export default function LiveScreen() {
           >
             <RoundIcon
               icon="flashlight-outline"
-              label={torch ? 'Flash off' : 'Flash on'}
+              label={torch ? t('Flash off') : t('Flash on')}
               size={btn}
               active={torch}
               onPress={toggleTorch}
@@ -402,7 +411,7 @@ export default function LiveScreen() {
               <Pressable
                 onPress={() => void stop()}
                 style={[styles.go, compact && styles.goCompact, styles.stop]}
-                accessibilityLabel="End stream"
+                accessibilityLabel={t('End stream')}
                 testID="live-stop"
               >
                 <View style={styles.stopSquare} />
@@ -416,11 +425,11 @@ export default function LiveScreen() {
                   compact && styles.goCompact,
                   (!target || starting) && { opacity: 0.5 },
                 ]}
-                accessibilityLabel="Go live"
+                accessibilityLabel={t('Go live')}
                 testID="live-go"
               >
                 <Text style={[styles.goText, compact && styles.goTextCompact]}>
-                  {starting ? '…' : 'GO\nLIVE'}
+                  {starting ? '…' : t('GO\nLIVE')}
                 </Text>
               </Pressable>
             )}
@@ -428,7 +437,7 @@ export default function LiveScreen() {
           <View style={[styles.controlsSide, { gap }]} pointerEvents="box-none">
             <RoundIcon
               icon="camera-reverse-outline"
-              label="Switch camera"
+              label={t('Switch camera')}
               size={btn}
               onPress={() => void engine.switchCamera()}
               testID="live-camera"
@@ -438,12 +447,17 @@ export default function LiveScreen() {
       </View>
 
       {panel === 'overlays' ? (
-        <SidePanel title="Overlays" onClose={() => setPanel(null)} insets={insets}>
+        <SidePanel
+          id="Overlays"
+          title={t('Overlays')}
+          onClose={() => setPanel(null)}
+          insets={insets}
+        >
           <OverlayToggles />
         </SidePanel>
       ) : null}
       {panel === 'match' ? (
-        <SidePanel title="Match" onClose={() => setPanel(null)} insets={insets}>
+        <SidePanel id="Match" title={t('Match')} onClose={() => setPanel(null)} insets={insets}>
           <MatchPanel />
         </SidePanel>
       ) : null}
@@ -473,6 +487,7 @@ function MicButton({
   size: number;
   onPress: () => void;
 }) {
+  const t = useT();
   const level = useEngineStore((s) => s.audioLevel);
   const [fill] = useState(() => new Animated.Value(0));
   const shownLevel = muted ? 0 : level;
@@ -488,7 +503,7 @@ function MicButton({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={muted ? 'Unmute' : 'Mute'}
+      accessibilityLabel={muted ? t('Unmute') : t('Mute')}
       testID="live-mute"
       style={({ pressed }) => pressed && { opacity: 0.75, transform: [{ scale: 0.96 }] }}
     >
@@ -532,6 +547,7 @@ function MatchColumn({
   onMore: () => void;
   compact: boolean;
 }) {
+  const t = useT();
   const onAir = useOverlayStore((s) => scoreOnAir(s.groups));
   const matchPos = useLiveSettingsStore((s) => s.matchPos);
   const setMatchPos = useLiveSettingsStore((s) => s.setMatchPos);
@@ -577,7 +593,7 @@ function MatchColumn({
       <Pressable
         onPress={match.toggleClock}
         accessibilityRole="button"
-        accessibilityLabel={match.clock.running ? 'Pause clock' : 'Start clock'}
+        accessibilityLabel={match.clock.running ? t('Pause clock') : t('Start clock')}
         testID="live-clock-toggle"
         style={({ pressed }) => [
           styles.round,
@@ -610,7 +626,7 @@ function MatchColumn({
         <Pressable
           onPress={onMore}
           accessibilityRole="button"
-          accessibilityLabel="Match settings"
+          accessibilityLabel={t('Match settings')}
           testID="live-match-more"
           style={({ pressed }) => [
             styles.round,
@@ -644,13 +660,14 @@ function ScoreButton({
   onChange: (side: Side, delta: number) => void;
   size: number;
 }) {
+  const t = useT();
   return (
     <Pressable
       onPress={() => onChange(side, 1)}
       onLongPress={() => onChange(side, -1)}
       accessibilityRole="button"
-      accessibilityLabel={`${code} plus one`}
-      accessibilityHint="Long press to take one away"
+      accessibilityLabel={t('{code} plus one', { code })}
+      accessibilityHint={t('Long press to take one away')}
       testID={`live-${side}-plus`}
       style={({ pressed }) => [
         styles.scoreBtn,
@@ -672,6 +689,7 @@ function ScoreButton({
 }
 
 function OverlayToggles() {
+  const t = useT();
   const overlays = useOverlayStore((s) => s.groups);
   const setVisible = useOverlayStore((s) => s.setGroupVisible);
   const hideAll = useOverlayStore((s) => s.hideAll);
@@ -695,9 +713,9 @@ function OverlayToggles() {
         </Pressable>
       ))}
       <View style={styles.row}>
-        <Button label="Hide all" size="sm" onPress={hideAll} testID="live-ov-hide-all" />
+        <Button label={t('Hide all')} size="sm" onPress={hideAll} testID="live-ov-hide-all" />
         <Button
-          label="Edit overlays"
+          label={t('Edit overlays')}
           size="sm"
           variant="ghost"
           onPress={() => router.push('/overlays')}
@@ -708,11 +726,12 @@ function OverlayToggles() {
 }
 
 function MatchPanel() {
+  const t = useT();
   const match = useMatchStore();
   const setup = match.setup;
   return (
     <>
-      <Text style={styles.panelLabel}>Score</Text>
+      <Text style={styles.panelLabel}>{t('Score')}</Text>
       <View style={styles.row}>
         <Button
           label={`${setup.home.code} −1`}
@@ -727,7 +746,7 @@ function MatchPanel() {
           testID="live-away-minus"
         />
       </View>
-      <Text style={styles.panelLabel}>Period</Text>
+      <Text style={styles.panelLabel}>{t('Period')}</Text>
       <Segmented
         options={PERIODS.map((p) => ({ value: p, label: p }))}
         value={match.period}
@@ -735,25 +754,25 @@ function MatchPanel() {
         testIDPrefix="live-period"
         oneRow
       />
-      <Button label="Next period ▸" onPress={match.nextPeriod} testID="live-next-period" />
-      <Text style={styles.panelLabel}>Clock</Text>
+      <Button label={t('Next period ▸')} onPress={match.nextPeriod} testID="live-next-period" />
+      <Text style={styles.panelLabel}>{t('Clock')}</Text>
       <ClockSetter />
       <View style={styles.row}>
-        <Button label="−1 min" size="sm" onPress={() => match.adjustClock(-60_000)} />
+        <Button label={t('−1 min')} size="sm" onPress={() => match.adjustClock(-60_000)} />
         <Button label="−10 s" size="sm" onPress={() => match.adjustClock(-10_000)} />
         <Button label="+10 s" size="sm" onPress={() => match.adjustClock(10_000)} />
-        <Button label="+1 min" size="sm" onPress={() => match.adjustClock(60_000)} />
-        <Button label="Reset" size="sm" variant="ghost" onPress={match.resetClock} />
+        <Button label={t('+1 min')} size="sm" onPress={() => match.adjustClock(60_000)} />
+        <Button label={t('Reset')} size="sm" variant="ghost" onPress={match.resetClock} />
       </View>
       <Stepper
-        label="Half length"
+        label={t('Half length')}
         value={match.setup.halfLengthMin}
         min={5}
         max={60}
         format={(v) => `${v} min`}
         onChange={(halfLengthMin) => match.updateSetup({ halfLengthMin })}
       />
-      <Text style={styles.panelLabel}>Added time (board): +{match.addedMin}</Text>
+      <Text style={styles.panelLabel}>{t('Added time (board): +{n}', { n: match.addedMin })}</Text>
       <View style={styles.row}>
         <Button label="−" size="sm" onPress={() => match.setAddedMin(match.addedMin - 1)} />
         <Button
@@ -763,7 +782,12 @@ function MatchPanel() {
           testID="live-added-plus"
         />
       </View>
-      <Button label="Edit teams" size="sm" variant="ghost" onPress={() => router.push('/teams')} />
+      <Button
+        label={t('Edit teams')}
+        size="sm"
+        variant="ghost"
+        onPress={() => router.push('/teams')}
+      />
     </>
   );
 }
@@ -774,6 +798,7 @@ function MatchPanel() {
  * second half kicks off). Setting keeps the clock running or paused as it was.
  */
 function ClockSetter() {
+  const t = useT();
   const match = useMatchStore();
   const now = useNow(match.clock.running ? 500 : null);
   const shown = formatClock(
@@ -804,48 +829,52 @@ function ClockSetter() {
       <View style={styles.clockSetRow}>
         <TextInput
           value={text}
-          onChangeText={(t) => {
-            setText(t);
+          onChangeText={(v) => {
+            setText(v);
             setBad(false);
           }}
           onSubmitEditing={apply}
-          placeholder="mm:ss"
+          placeholder={t('mm:ss')}
           placeholderTextColor="rgba(255,255,255,0.4)"
           keyboardType="numbers-and-punctuation"
           returnKeyType="done"
           maxLength={6}
           editable={periodHasClock}
           style={[styles.clockInput, bad && styles.clockInputBad]}
-          accessibilityLabel="Set the clock to (minutes:seconds)"
+          accessibilityLabel={t('Set the clock to (minutes:seconds)')}
           testID="live-clock-input"
         />
         <Button
-          label="Set clock"
+          label={t('Set clock')}
           size="sm"
           onPress={apply}
           disabled={!periodHasClock || !text.trim()}
           testID="live-clock-set"
         />
       </View>
-      {bad ? <Text style={styles.clockHint}>Type minutes:seconds, e.g. 25:00</Text> : null}
+      {bad ? <Text style={styles.clockHint}>{t('Type minutes:seconds, e.g. 25:00')}</Text> : null}
       {!periodHasClock ? (
-        <Text style={styles.clockHint}>Choose 1H or 2H to set the clock.</Text>
+        <Text style={styles.clockHint}>{t('Choose 1H or 2H to set the clock.')}</Text>
       ) : null}
     </View>
   );
 }
 
 function SidePanel({
+  id,
   title,
   insets,
   onClose,
   children,
 }: {
+  /** Fixed name for tests (the title is translated). */
+  id: string;
   title: string;
   insets: { top: number; right: number; bottom: number };
   onClose: () => void;
   children: ReactNode;
 }) {
+  const t = useT();
   return (
     <Glass
       style={[
@@ -858,11 +887,11 @@ function SidePanel({
           paddingBottom: insets.bottom,
         },
       ]}
-      testID={`live-panel-${title}`}
+      testID={`live-panel-${id}`}
     >
       <View style={styles.panelHeader}>
         <Text style={styles.panelTitle}>{title}</Text>
-        <RoundIcon icon="close" label="Close" onPress={onClose} />
+        <RoundIcon icon="close" label={t('Close')} onPress={onClose} />
       </View>
       <ScrollView contentContainerStyle={{ gap: spacing.sm, paddingBottom: spacing.lg }}>
         {children}

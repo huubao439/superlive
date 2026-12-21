@@ -23,6 +23,7 @@ import { useMatchStore } from '../../store/matchStore';
 import type { HtmlOverlay, Overlay, ScoreboardStyle } from '../../overlay/types';
 import { colors, radius, spacing } from '../../theme';
 import { GlassSheet } from '../platforms/components';
+import { mark, useT } from '../../i18n';
 
 type View_ = 'menu' | 'scoreboards' | 'templates' | 'html' | 'url';
 
@@ -38,6 +39,7 @@ export function AddOverlaySheet({
   onClose: () => void;
   onAdd: (overlay: Overlay, opts?: { openEdit?: boolean }) => void;
 }) {
+  const t = useT();
   const [view, setView] = useState<View_>('menu');
   const [url, setUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +60,7 @@ export function AddOverlaySheet({
       if (res.canceled || !res.assets[0]) return;
       const asset = res.assets[0];
       const text = asset.file ? await asset.file.text() : await (await fetch(asset.uri)).text();
-      if (!text.trim()) throw new Error('The file is empty.');
+      if (!text.trim()) throw new Error(t('The file is empty.'));
       onAdd(importedHtml(asset.name, text));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -66,12 +68,12 @@ export function AddOverlaySheet({
   };
 
   const addUrl = () => {
-    const t = url.trim();
-    if (!t || !/^[^\s]+\.[^\s]+/.test(t.replace(/^https?:\/\//i, ''))) {
-      setError('Enter a web address, e.g. https://example.com/widget');
+    const trimmed = url.trim();
+    if (!trimmed || !/^[^\s]+\.[^\s]+/.test(trimmed.replace(/^https?:\/\//i, ''))) {
+      setError(t('Enter a web address, e.g. https://example.com/widget'));
       return;
     }
-    onAdd(createWeb(normalizeUrl(t)));
+    onAdd(createWeb(normalizeUrl(trimmed)));
   };
 
   const back = () => {
@@ -85,17 +87,17 @@ export function AddOverlaySheet({
       : view === 'templates'
         ? 'Templates'
         : view === 'html'
-          ? 'Import HTML'
+          ? t('Import HTML')
           : view === 'url'
-            ? 'Embed URL'
-            : 'Add overlay';
+            ? t('Embed URL')
+            : t('Add overlay');
 
   return (
     <GlassSheet title={title} onClose={onClose} maxHeight="88%" testID="sheet-add">
       {view !== 'menu' ? (
         <Pressable onPress={back} style={s.back} accessibilityRole="button" testID="add-back">
           <Ionicons name="chevron-back" size={20} color={colors.text} />
-          <Text style={s.backText}>All types</Text>
+          <Text style={s.backText}>{t('All types')}</Text>
         </Pressable>
       ) : null}
 
@@ -104,49 +106,49 @@ export function AddOverlaySheet({
           <Tile
             icon="image-outline"
             color="#34C759"
-            label="Image"
+            label={t('Image')}
             onPress={() => void addImage()}
             testID="add-image"
           />
           <Tile
             icon="albums-outline"
             color="#FF9F0A"
-            label="Template"
+            label={t('Template')}
             onPress={() => setView('templates')}
             testID="add-template"
           />
           <Tile
             icon="code-slash"
             color="#0A84FF"
-            label="Import HTML"
+            label={t('Import HTML')}
             onPress={() => setView('html')}
             testID="add-import-html"
           />
           <Tile
             icon="globe-outline"
             color="#5E5CE6"
-            label="Embed URL"
+            label={t('Embed URL')}
             onPress={() => setView('url')}
             testID="add-url"
           />
           <Tile
             icon="football-outline"
             color={colors.accent}
-            label="Scoreboard"
+            label={t('Scoreboard')}
             onPress={() => setView('scoreboards')}
             testID="add-scoreboard"
           />
           <Tile
             icon="reorder-two-outline"
             color="#FF375F"
-            label="Text Banner"
+            label={t('Text Banner')}
             onPress={() => onAdd(createOverlay('banner'))}
             testID="add-banner"
           />
           <Tile
             icon="text-outline"
             color="#64D2FF"
-            label="Ticker"
+            label={t('Ticker')}
             onPress={() => onAdd(createOverlay('ticker'))}
             testID="add-ticker"
           />
@@ -155,15 +157,17 @@ export function AddOverlaySheet({
 
       {view === 'scoreboards' ? (
         <>
-          <Text style={s.note}>Pick a design. You can change it later in Scoreboard Setting.</Text>
+          <Text style={s.note}>
+            {t('Pick a design. You can change it later in Scoreboard Setting.')}
+          </Text>
           <View style={s.list}>
             {SCOREBOARD_DESIGNS.map((d) => (
               <ScoreboardChoice
                 key={d.style}
                 style={d.style}
-                title={d.title}
-                hint={d.hint}
-                onPress={() => onAdd(createScoreboard(d.title, d.style))}
+                title={t(d.title)}
+                hint={t(d.hint)}
+                onPress={() => onAdd(createScoreboard(t(d.title), d.style))}
               />
             ))}
           </View>
@@ -172,29 +176,29 @@ export function AddOverlaySheet({
 
       {view === 'templates' ? (
         <>
-          <Text style={s.group}>Scoreboards</Text>
+          <Text style={s.group}>{t('Scoreboards')}</Text>
           <View style={s.list}>
             {SCOREBOARD_DESIGNS.map((d) => (
               <Item
                 key={d.style}
                 icon="football-outline"
-                title={d.title}
-                hint={d.hint}
-                onPress={() => onAdd(createScoreboard(d.title, d.style))}
+                title={t(d.title)}
+                hint={t(d.hint)}
+                onPress={() => onAdd(createScoreboard(t(d.title), d.style))}
                 testID={`add-sb-${d.style}`}
               />
             ))}
           </View>
-          <Text style={s.group}>HTML · live score and clock</Text>
+          <Text style={s.group}>{t('HTML · live score and clock')}</Text>
           <View style={s.list}>
-            {HTML_TEMPLATES.filter((t) => t.id !== 'blank').map((t) => (
+            {HTML_TEMPLATES.filter((tpl) => tpl.id !== 'blank').map((tpl) => (
               <Item
-                key={t.id}
+                key={tpl.id}
                 icon="code-slash"
-                title={t.name}
-                hint={t.description}
-                onPress={() => onAdd(createHtml(t))}
-                testID={`add-html-${t.id}`}
+                title={t(tpl.name)}
+                hint={t(tpl.description)}
+                onPress={() => onAdd(createHtml(tpl))}
+                testID={`add-html-${tpl.id}`}
               />
             ))}
           </View>
@@ -206,26 +210,32 @@ export function AddOverlaySheet({
           <View style={s.list}>
             <Item
               icon="document-text-outline"
-              title="Choose an .html file"
+              title={t('Choose an .html file')}
               hint={
-                Platform.OS === 'web' ? 'From this computer' : 'From Files, iCloud Drive or AirDrop'
+                Platform.OS === 'web'
+                  ? t('From this computer')
+                  : t('From Files, iCloud Drive or AirDrop')
               }
               onPress={() => void importFile()}
               testID="add-html-file"
             />
             <Item
               icon="clipboard-outline"
-              title="Paste code"
-              hint="Start from a blank page and paste your HTML + CSS"
+              title={t('Paste code')}
+              hint={t('Start from a blank page and paste your HTML + CSS')}
               onPress={() =>
-                onAdd(createHtml(HTML_TEMPLATES.find((t) => t.id === 'blank')), { openEdit: true })
+                onAdd(createHtml(HTML_TEMPLATES.find((tpl) => tpl.id === 'blank')), {
+                  openEdit: true,
+                })
               }
               testID="add-html-paste"
             />
           </View>
           <Text style={s.note}>
-            Scripts are removed. Use {'{{homeScore}}'}, {'{{clock}}'}, {'{{homeName}}'} and the
-            other placeholders to show live match data; the page background stays see-through.
+            {t(
+              'Scripts are removed. Use {a}, {b}, {c} and the other placeholders to show live match data; the page background stays see-through.',
+              { a: '{{homeScore}}', b: '{{clock}}', c: '{{homeName}}' },
+            )}
           </Text>
         </>
       ) : null}
@@ -235,7 +245,7 @@ export function AddOverlaySheet({
           <TextInput
             value={url}
             onChangeText={setUrl}
-            placeholder="https://example.com/widget"
+            placeholder={'https://example.com/widget'}
             placeholderTextColor={colors.textMuted}
             autoCapitalize="none"
             autoCorrect={false}
@@ -244,10 +254,11 @@ export function AddOverlaySheet({
             style={s.input}
             testID="add-url-input"
           />
-          <RedButton label="Add web page" onPress={addUrl} testID="add-url-confirm" />
+          <RedButton label={t('Add web page')} onPress={addUrl} testID="add-url-confirm" />
           <Text style={s.note}>
-            A live page (league table, sponsor widget, chat box) is loaded with its scripts and
-            captured into the stream every few seconds.
+            {t(
+              'A live page (league table, sponsor widget, chat box) is loaded with its scripts and captured into the stream every few seconds.',
+            )}
           </Text>
         </>
       ) : null}
@@ -262,13 +273,17 @@ export function AddOverlaySheet({
 }
 
 const SCOREBOARD_DESIGNS: { style: ScoreboardStyle; title: string; hint: string }[] = [
-  { style: 'classic', title: 'Classic scoreboard', hint: 'Team boxes, brand logo, clock tab' },
-  { style: 'compact', title: 'Bar scoreboard', hint: 'One dark bar with team colours' },
-  { style: 'centered', title: 'Wide scoreboard', hint: 'Full team names, centred' },
+  {
+    style: 'classic',
+    title: mark('Classic scoreboard'),
+    hint: mark('Team boxes, brand logo, clock tab'),
+  },
+  { style: 'compact', title: mark('Bar scoreboard'), hint: mark('One dark bar with team colours') },
+  { style: 'centered', title: mark('Wide scoreboard'), hint: mark('Full team names, centred') },
   {
     style: 'otsv',
-    title: 'Pro scoreboard',
-    hint: 'Your logo in the middle, 5 s GOAL animation in team colours on every goal',
+    title: mark('Pro scoreboard'),
+    hint: mark('Your logo in the middle, 5 s GOAL animation in team colours on every goal'),
   },
 ];
 
@@ -365,7 +380,7 @@ function OtsvChoicePreview() {
 
 /** An imported file becomes a full-frame HTML overlay named after the file. */
 export function importedHtml(fileName: string, html: string): HtmlOverlay {
-  const o = createHtml(HTML_TEMPLATES.find((t) => t.id === 'blank'));
+  const o = createHtml(HTML_TEMPLATES.find((tpl) => tpl.id === 'blank'));
   return {
     ...o,
     name: fileName.replace(/\.(x?html?|txt)$/i, '') || 'Imported HTML',

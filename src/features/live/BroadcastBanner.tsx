@@ -17,13 +17,14 @@ import {
   endYouTubeBroadcast,
   retryYouTubeStream,
 } from '../../youtube/controller';
+import { mark, useT } from '../../i18n';
 
 const PHASE = {
-  starting: 'Starting…',
-  live: '● Live',
-  waiting: 'Not live yet',
-  ending: 'Ending…',
-} as const;
+  starting: mark('Starting…'),
+  live: mark('● Live'),
+  waiting: mark('Not live yet'),
+  ending: mark('Ending…'),
+};
 
 /**
  * The platform side of the stream (YouTube event / Facebook live video): whether it is live yet,
@@ -39,6 +40,7 @@ export function BroadcastBanner({
   /** Just a small status label (platform logo + phase), for the live screen's top row. */
   pill?: boolean;
 }) {
+  const t = useT();
   const yt = useYouTubeStore((s) => s.current);
   const fb = useFacebookStore((s) => s.current);
   const [error, setError] = useState<string | null>(null);
@@ -83,9 +85,9 @@ export function BroadcastBanner({
   const onEnd = async () => {
     if (
       await confirm(
-        `End the ${current.platform} broadcast?`,
-        'Viewers see that the stream has ended.',
-        'End broadcast',
+        t('End the {platform} broadcast?', { platform: current.platform }),
+        t('Viewers see that the stream has ended.'),
+        t('End broadcast'),
       )
     ) {
       await run(current.end);
@@ -106,14 +108,14 @@ export function BroadcastBanner({
           color="#fff"
         />
         <Text style={styles.pillText} numberOfLines={1} testID="broadcast-phase">
-          {PHASE[current.phase]}
+          {t(PHASE[current.phase])}
         </Text>
       </View>
     );
   }
   const label = failed
-    ? `${current.platform}: stream stopped, broadcast still open`
-    : `${current.platform}: ${PHASE[current.phase]}`;
+    ? t('{platform}: stream stopped, broadcast still open', { platform: current.platform })
+    : `${current.platform}: ${t(PHASE[current.phase])}`;
 
   return (
     <View
@@ -143,7 +145,7 @@ export function BroadcastBanner({
           <View style={styles.row}>
             {current.url ? (
               <Button
-                label="Share link"
+                label={t('Share link')}
                 size="sm"
                 onPress={() =>
                   void Share.share({
@@ -155,7 +157,7 @@ export function BroadcastBanner({
             ) : null}
             {failed && current.canRetry ? (
               <Button
-                label="Retry stream"
+                label={t('Retry stream')}
                 size="sm"
                 variant="ok"
                 disabled={busy}
@@ -165,7 +167,7 @@ export function BroadcastBanner({
             ) : null}
             {failed ? (
               <Button
-                label="End broadcast"
+                label={t('End broadcast')}
                 size="sm"
                 variant="danger"
                 disabled={busy}

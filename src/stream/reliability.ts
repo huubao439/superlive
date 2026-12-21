@@ -1,4 +1,5 @@
 import type { DeviceStatusEvent, StreamStatsEvent } from '../engine';
+import { t } from '../i18n';
 
 export type Warning = {
   id: 'thermal' | 'battery' | 'bitrate';
@@ -14,13 +15,15 @@ export function deviceWarnings(device: DeviceStatusEvent | null): Warning[] {
     out.push({
       id: 'thermal',
       level: 'danger',
-      text: 'Phone is overheating. iOS may stop the camera: move it into shade or switch to 480p.',
+      text: t(
+        'Phone is overheating. iOS may stop the camera: move it into shade or switch to 480p.',
+      ),
     });
   } else if (device.thermal === 'serious') {
     out.push({
       id: 'thermal',
       level: 'warn',
-      text: 'Phone is getting hot. Keep it out of direct sun; a lower quality helps.',
+      text: t('Phone is getting hot. Keep it out of direct sun; a lower quality helps.'),
     });
   }
   const level = device.batteryLevel;
@@ -30,10 +33,14 @@ export function deviceWarnings(device: DeviceStatusEvent | null): Warning[] {
       out.push({
         id: 'battery',
         level: 'danger',
-        text: `Battery ${pct}%: plug in a power bank now.`,
+        text: t('Battery {pct}%: plug in a power bank now.', { pct }),
       });
     } else if (level <= 0.2) {
-      out.push({ id: 'battery', level: 'warn', text: `Battery ${pct}%: connect a power bank.` });
+      out.push({
+        id: 'battery',
+        level: 'warn',
+        text: t('Battery {pct}%: connect a power bank.', { pct }),
+      });
     }
   }
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'danger' ? -1 : 1));
@@ -45,6 +52,9 @@ export function bitrateWarning(stats: StreamStatsEvent | null, presetKbps: numbe
   return {
     id: 'bitrate',
     level: 'warn',
-    text: `Weak network: quality lowered to ${stats.targetBitrateKbps} kbps (of ${presetKbps}).`,
+    text: t('Weak network: quality lowered to {targetBitrateKbps} kbps (of {presetKbps}).', {
+      targetBitrateKbps: stats.targetBitrateKbps,
+      presetKbps,
+    }),
   };
 }

@@ -23,6 +23,7 @@ import { useLiveSettingsStore } from '../../store/liveSettingsStore';
 import { useOverlayImageStore } from '../../store/overlayImageStore';
 import { useOverlayGroup, useOverlayStore } from '../../store/overlayStore';
 import { colors, spacing } from '../../theme';
+import { useT } from '../../i18n';
 
 type Sheet = 'edit' | 'layers' | 'pick' | 'zoom' | 'position' | 'size' | 'add' | 'group' | null;
 /** `item` param value for "nothing selected" (a tap on empty canvas). */
@@ -38,6 +39,7 @@ const TOOLBAR = 92;
  * tap the title to rename or delete the whole overlay. Changes are saved as you go.
  */
 export default function OverlayEditorScreen() {
+  const t = useT();
   const {
     id,
     item: itemParam,
@@ -61,8 +63,8 @@ export default function OverlayEditorScreen() {
   if (!group) {
     return (
       <View style={[styles.root, styles.center]}>
-        <Text style={styles.missing}>This overlay no longer exists.</Text>
-        <GlassPill label="Back" onPress={() => router.back()} />
+        <Text style={styles.missing}>{t('This overlay no longer exists.')}</Text>
+        <GlassPill label={t('Back')} onPress={() => router.back()} />
       </View>
     );
   }
@@ -97,11 +99,11 @@ export default function OverlayEditorScreen() {
         },
       ]}
     >
-      <GlassIcon icon="close" label="Close editor" onPress={close} testID="editor-close" />
+      <GlassIcon icon="close" label={t('Close editor')} onPress={close} testID="editor-close" />
       <Pressable
         onPress={() => setSheet('group')}
         accessibilityRole="button"
-        accessibilityLabel={`Rename or delete ${group.name}`}
+        accessibilityLabel={t('Rename or delete {name}', { name: group.name })}
         style={styles.titleBtn}
         testID="editor-title"
       >
@@ -112,20 +114,20 @@ export default function OverlayEditorScreen() {
       </Pressable>
       <View style={styles.topRight}>
         <GlassPill
-          label="Add"
+          label={t('Add')}
           icon="add"
           iconOnly={narrow}
           onPress={() => setSheet('add')}
           testID="editor-add"
         />
         <GlassPill
-          label="Layer"
+          label={t('Layer')}
           icon="layers-outline"
           iconOnly={narrow}
           onPress={() => setSheet(sheet === 'layers' ? null : 'layers')}
           testID="editor-layers"
         />
-        <GlassPill label="Save" strong onPress={close} testID="editor-save" />
+        <GlassPill label={t('Save')} strong onPress={close} testID="editor-save" />
       </View>
     </View>
   );
@@ -139,7 +141,7 @@ export default function OverlayEditorScreen() {
       <Pressable
         onPress={deselect}
         style={StyleSheet.absoluteFill}
-        accessibilityLabel="Deselect"
+        accessibilityLabel={t('Deselect')}
         testID="editor-area-bg"
       />
       {canvasW > 0 ? (
@@ -161,8 +163,9 @@ export default function OverlayEditorScreen() {
       ) : null}
       {items.length === 0 ? (
         <Text style={styles.empty} pointerEvents="none">
-          This overlay is empty. Tap Add to put a scoreboard, image, HTML, banner or ticker in it.
-          Everything in it goes on air together.
+          {t(
+            'This overlay is empty. Tap Add to put a scoreboard, image, HTML, banner or ticker in it. Everything in it goes on air together.',
+          )}
         </Text>
       ) : null}
     </View>
@@ -172,7 +175,7 @@ export default function OverlayEditorScreen() {
     <>
       {sheet === 'group' ? (
         <GlassSheet
-          title="Overlay"
+          title={t('Overlay')}
           onClose={() => setSheet(null)}
           maxHeight="60%"
           testID="sheet-group"
@@ -192,7 +195,7 @@ export default function OverlayEditorScreen() {
         />
       ) : null}
       {sheet === 'layers' || sheet === 'pick' ? (
-        <GlassSheet title="Layers" onClose={() => setSheet(null)} testID="sheet-layers">
+        <GlassSheet title={t('Layers')} onClose={() => setSheet(null)} testID="sheet-layers">
           <LayerList
             groupId={group.id}
             selected={overlay?.id ?? null}
@@ -226,15 +229,20 @@ export default function OverlayEditorScreen() {
           >
             <Tool
               icon="add-circle-outline"
-              label="Add"
+              label={t('Add')}
               onPress={() => setSheet('add')}
               small={tight}
             />
-            <Tool icon="pencil" label="Rename" onPress={() => setSheet('group')} small={tight} />
+            <Tool
+              icon="pencil"
+              label={t('Rename')}
+              onPress={() => setSheet('group')}
+              small={tight}
+            />
             {items.length > 0 ? (
               <Tool
                 icon="checkmark-circle-outline"
-                label="Select"
+                label={t('Select')}
                 onPress={() => setSheet('pick')}
                 testID="tool-select"
                 small={tight}
@@ -243,7 +251,7 @@ export default function OverlayEditorScreen() {
             <View style={styles.sep} />
             <Tool
               icon="checkmark"
-              label="Done"
+              label={t('Done')}
               onPress={close}
               done
               testID="editor-done"
@@ -276,8 +284,11 @@ export default function OverlayEditorScreen() {
   const onDelete = async () => {
     if (
       await confirm(
-        'Delete item?',
-        `"${overlay.name}" is removed from the overlay "${group.name}".`,
+        t('Delete item?'),
+        t('"{name}" is removed from the overlay "{name2}".', {
+          name: overlay.name,
+          name2: group.name,
+        }),
         'Delete',
       )
     ) {
@@ -295,20 +306,20 @@ export default function OverlayEditorScreen() {
   };
   const resizeTool: ToolDef = {
     icon: 'resize-outline',
-    label: `Resize (${pxW} x ${pxH})`,
+    label: t('Resize ({w} x {h})', { w: pxW, h: pxH }),
     onPress: () => setSheet(overlay.kind === 'html' || overlay.kind === 'web' ? 'size' : 'zoom'),
     testID: 'tool-resize',
   };
   const lockTool: ToolDef = {
     icon: overlay.locked ? 'lock-closed-outline' : 'lock-open-outline',
-    label: `Lock: ${overlay.locked ? 'ON' : 'OFF'}`,
+    label: overlay.locked ? t('Lock: ON') : t('Lock: OFF'),
     onPress: () => update(overlay.id, { locked: !overlay.locked }),
     testID: 'ov-lock',
     on: overlay.locked,
   };
   const deleteTool: ToolDef = {
     icon: 'trash-outline',
-    label: 'Delete',
+    label: t('Delete'),
     onPress: () => void onDelete(),
     testID: 'ov-delete',
   };
@@ -316,7 +327,7 @@ export default function OverlayEditorScreen() {
   const scoreboardTools: ToolDef[] = [
     {
       icon: 'settings-outline',
-      label: 'Config',
+      label: t('Config'),
       onPress: () => router.push({ pathname: '/scoreboard/[id]', params: { id: overlay.id } }),
       testID: 'tool-config',
     },
@@ -336,32 +347,36 @@ export default function OverlayEditorScreen() {
                   ? 'globe-outline'
                   : 'create-outline',
             label:
-              overlay.kind === 'html' ? 'Edit HTML' : overlay.kind === 'web' ? 'Edit URL' : 'Edit',
+              overlay.kind === 'html'
+                ? t('Edit HTML')
+                : overlay.kind === 'web'
+                  ? t('Edit URL')
+                  : t('Edit'),
             onPress: () => setSheet('edit'),
             testID: 'tool-edit',
           },
           {
             icon: 'expand-outline',
-            label: 'Full Screen',
+            label: t('Full Screen'),
             onPress: fullScreen,
             testID: 'tool-fullscreen',
           },
           {
             icon: 'search-outline',
-            label: 'Zoom',
+            label: t('Zoom'),
             onPress: () => setSheet('zoom'),
             testID: 'tool-zoom',
           },
           {
             icon: 'grid-outline',
-            label: 'Position',
+            label: t('Position'),
             onPress: () => setSheet('position'),
             testID: 'tool-position',
           },
           resizeTool,
           {
             icon: overlay.visible ? 'eye' : 'eye-off-outline',
-            label: `Show: ${overlay.visible ? 'ON' : 'OFF'}`,
+            label: overlay.visible ? t('Show: ON') : t('Show: OFF'),
             onPress: () => setVisible(overlay.id, !overlay.visible),
             testID: 'ov-visible',
             on: overlay.visible,
@@ -369,7 +384,7 @@ export default function OverlayEditorScreen() {
           lockTool,
           {
             icon: 'copy-outline',
-            label: 'Duplicate',
+            label: t('Duplicate'),
             onPress: () => {
               const copy = duplicate(overlay.id);
               if (copy) select(copy);
@@ -400,12 +415,12 @@ export default function OverlayEditorScreen() {
             { paddingLeft: insets.left + spacing.lg, paddingRight: insets.right + spacing.lg },
           ]}
         >
-          {tools.map((t) => (
-            <Tool key={t.label} {...t} small={tight} />
+          {tools.map((tool) => (
+            <Tool key={tool.label} {...tool} small={tight} />
           ))}
           <Tool
             icon="checkmark-circle-outline"
-            label="Select"
+            label={t('Select')}
             onPress={() => setSheet('pick')}
             testID="tool-select"
             small={tight}
@@ -413,7 +428,7 @@ export default function OverlayEditorScreen() {
           <View style={styles.sep} />
           <Tool
             icon="checkmark"
-            label="Done"
+            label={t('Done')}
             onPress={close}
             done
             testID="editor-done"
@@ -434,18 +449,18 @@ export default function OverlayEditorScreen() {
       ) : null}
       {groupSheets}
       {sheet === 'zoom' ? (
-        <GlassSheet title="Zoom" onClose={() => setSheet(null)} maxHeight="40%">
+        <GlassSheet title={t('Zoom')} onClose={() => setSheet(null)} maxHeight="40%">
           <ZoomFields overlay={overlay} />
         </GlassSheet>
       ) : null}
       {sheet === 'position' ? (
-        <GlassSheet title="Position" onClose={() => setSheet(null)} maxHeight="50%">
+        <GlassSheet title={t('Position')} onClose={() => setSheet(null)} maxHeight="50%">
           <PositionFields overlay={overlay} image={image} orientation={orientation} />
         </GlassSheet>
       ) : null}
       {sheet === 'size' && (overlay.kind === 'html' || overlay.kind === 'web') ? (
         <GlassSheet
-          title="Resize"
+          title={t('Resize')}
           onClose={() => setSheet(null)}
           maxHeight="50%"
           testID="sheet-size"
@@ -468,17 +483,18 @@ function GroupFields({
   name: string;
   onDeleted: () => void;
 }) {
+  const t = useT();
   const { renameGroup, duplicateGroup, removeGroup } = useOverlayStore.getState();
   const [draft, setDraft] = useState(name);
   const commit = () => {
-    const t = draft.trim();
-    if (t && t !== name) renameGroup(groupId, t);
+    const next = draft.trim();
+    if (next && next !== name) renameGroup(groupId, next);
     else setDraft(name);
   };
   return (
     <View style={{ gap: spacing.md }}>
       <Field
-        label="Name (shown on the live screen button)"
+        label={t('Name (shown on the live screen button)')}
         value={draft}
         onChangeText={setDraft}
         onBlur={commit}
@@ -489,7 +505,7 @@ function GroupFields({
       />
       <View style={styles.groupActions}>
         <Button
-          label="Duplicate overlay"
+          label={t('Duplicate overlay')}
           size="sm"
           onPress={() => {
             const copy = duplicateGroup(groupId);
@@ -498,14 +514,14 @@ function GroupFields({
           testID="group-duplicate"
         />
         <Button
-          label="Delete overlay"
+          label={t('Delete overlay')}
           size="sm"
           variant="danger"
           onPress={async () => {
             if (
               await confirm(
-                'Delete overlay?',
-                `"${name}" and everything in it are removed from the library.`,
+                t('Delete overlay?'),
+                t('"{name}" and everything in it are removed from the library.', { name }),
                 'Delete',
               )
             ) {

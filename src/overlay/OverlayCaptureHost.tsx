@@ -24,6 +24,7 @@ import { useLayerCapture } from './useLayerCapture';
 import { WebPageCapture } from './web/WebPageCapture';
 import { ScoreboardView } from './views/ScoreboardView';
 import { BannerView, ImageView, TickerView } from './views/SimpleLayerViews';
+import { t } from '../i18n';
 
 type Live = {
   setup: MatchSetup;
@@ -273,9 +274,12 @@ function BoardSlot({ id, settings, live }: { id: string; settings: OtsvSettings;
           useOverlayImageStore.getState().setImage(id, { uri, ...OTSV_SIZE });
       })
       .catch((e: unknown) =>
-        useOverlayImageStore
-          .getState()
-          .setError(id, `Scoreboard preview failed: ${e instanceof Error ? e.message : String(e)}`),
+        useOverlayImageStore.getState().setError(
+          id,
+          t('Scoreboard preview failed: {reason}', {
+            reason: e instanceof Error ? e.message : String(e),
+          }),
+        ),
       );
   }, [id, board]);
   return null;

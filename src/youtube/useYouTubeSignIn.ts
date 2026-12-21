@@ -11,6 +11,7 @@ import {
   YOUTUBE_SCOPE,
 } from './config';
 import { clearToken, saveToken } from './tokens';
+import { t } from '../i18n';
 
 const isWeb = Platform.OS === 'web';
 
@@ -47,12 +48,12 @@ export function useYouTubeSignIn() {
       if (result.type === 'cancel' || result.type === 'dismiss') return;
       if (result.type !== 'success') {
         const why =
-          result.type === 'error' ? (result.error?.message ?? 'unknown error') : result.type;
-        throw new Error(`Google sign-in failed: ${why}`);
+          result.type === 'error' ? (result.error?.message ?? t('unknown error')) : result.type;
+        throw new Error(t('Google sign-in failed: {why}', { why }));
       }
       if (isWeb) {
         const accessToken = result.params.access_token;
-        if (!accessToken) throw new Error('Google sign-in returned no access token.');
+        if (!accessToken) throw new Error(t('Google sign-in returned no access token.'));
         await saveToken({
           accessToken,
           expiresAt: Date.now() + Number(result.params.expires_in ?? 3600) * 1000,

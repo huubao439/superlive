@@ -10,6 +10,7 @@ import {
 
 import { engine } from '../../engine';
 import { framePoint, type Size } from './framePoint';
+import { useT } from '../../i18n';
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 8;
@@ -40,6 +41,7 @@ export function CameraGestures({
   /** Width / height of the video frame (16/9 landscape, 9/16 portrait). */
   aspect: number;
 }) {
+  const t = useT();
   const [size, setSize] = useState<Size>({ w: 0, h: 0 });
   const [focus, setFocus] = useState<{ x: number; y: number; key: number } | null>(null);
   const [anim] = useState(() => new Animated.Value(0));
@@ -109,10 +111,10 @@ export function CameraGestures({
   };
 
   const onGrant = (e: GestureResponderEvent) => {
-    const t = e.nativeEvent;
+    const ev = e.nativeEvent;
     gesture.current = {
-      startX: t.locationX,
-      startY: t.locationY,
+      startX: ev.locationX,
+      startY: ev.locationY,
       at: Date.now(),
       pinch: null,
       pinched: false,
@@ -145,13 +147,13 @@ export function CameraGestures({
     if (g?.pinch) applyPinch(e.nativeEvent.changedTouches as unknown as Touch[]);
     gesture.current = null;
     if (!g || g.pinched) return;
-    const t = e.nativeEvent;
-    const moved = Math.hypot(t.locationX - g.startX, t.locationY - g.startY);
+    const ev = e.nativeEvent;
+    const moved = Math.hypot(ev.locationX - g.startX, ev.locationY - g.startY);
     if (moved > 12 || Date.now() - g.at > 600) return;
-    const p = framePoint(size, aspect, t.locationX, t.locationY);
+    const p = framePoint(size, aspect, ev.locationX, ev.locationY);
     if (!p) return;
     engine.setFocusPoint(p.x, p.y);
-    setFocus({ x: t.locationX, y: t.locationY, key: Date.now() });
+    setFocus({ x: ev.locationX, y: ev.locationY, key: Date.now() });
   };
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -177,7 +179,7 @@ export function CameraGestures({
       onResponderTerminate={() => {
         gesture.current = null;
       }}
-      accessibilityLabel="Camera: tap to focus, pinch to zoom"
+      accessibilityLabel={t('Camera: tap to focus, pinch to zoom')}
       testID="live-camera-surface"
     >
       {focus ? (

@@ -24,15 +24,17 @@ import { confirm } from '../../lib/confirm';
 import { useFacebookStore } from '../../store/facebookStore';
 import { useLiveTargetStore } from '../../store/liveTargetStore';
 import { colors, radius, spacing } from '../../theme';
+import { mark, useT } from '../../i18n';
 
 const STATUS_LABEL: Record<string, string> = {
-  UNPUBLISHED: 'Ready',
-  SCHEDULED_UNPUBLISHED: 'Scheduled',
-  LIVE: 'Live now',
+  UNPUBLISHED: mark('Ready'),
+  SCHEDULED_UNPUBLISHED: mark('Scheduled'),
+  LIVE: mark('Live now'),
 };
 
 /** Facebook: "Login to Facebook" or a stream key; then profile/Page, your live videos and "+ Create". */
 export default function FacebookScreen() {
+  const t = useT();
   const account = useFacebookStore((s) => s.account);
   const target = useFacebookStore((s) => s.target);
   const { configured, ready, busy, error: signInError, signIn, redirectUri } = useFacebookSignIn();
@@ -48,8 +50,8 @@ export default function FacebookScreen() {
     try {
       const { pages: list } = await loadFacebookAccount();
       setPages(list);
-      const t = useFacebookStore.getState().target;
-      setVideos(t ? await listFacebookEvents(t) : []);
+      const chosen = useFacebookStore.getState().target;
+      setVideos(chosen ? await listFacebookEvents(chosen) : []);
     } catch (e) {
       if (e instanceof FacebookSignInRequiredError) useFacebookStore.getState().setAccount(null);
       setError(e instanceof Error ? e.message : String(e));
@@ -73,26 +75,31 @@ export default function FacebookScreen() {
     return (
       <SignInChoices
         platform="facebook"
-        title="Facebook"
+        title={t('Facebook')}
         configured={configured}
         ready={ready}
         busy={busy}
         onSignIn={() => void signIn()}
         onStreamKey={streamKey}
-        notConfiguredText={`Facebook sign-in isn't set up in this build (README §10). You can still stream with a key from Live Producer. Redirect URI: ${redirectUri}`}
-        note="Going live on a profile needs an account at least 60 days old with 100 followers. Pages have no limit."
+        notConfiguredText={t(
+          "Facebook sign-in isn't set up in this build (README §10). You can still stream with a key from Live Producer. Redirect URI: {redirectUri}",
+          { redirectUri },
+        )}
+        note={t(
+          'Going live on a profile needs an account at least 60 days old with 100 followers. Pages have no limit.',
+        )}
         error={signInError ?? error}
         testIDPrefix="fb"
       />
     );
   }
 
-  const pickTarget = async (t: FacebookTarget) => {
-    useFacebookStore.getState().setTarget(t);
+  const pickTarget = async (picked: FacebookTarget) => {
+    useFacebookStore.getState().setTarget(picked);
     setVideos(null);
     setError(null);
     try {
-      setVideos(await listFacebookEvents(t));
+      setVideos(await listFacebookEvents(picked));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -114,8 +121,8 @@ export default function FacebookScreen() {
     if (!target) return;
     if (
       !(await confirm(
-        'Delete live video?',
-        `"${v.title || 'Untitled'}" is removed from Facebook.`,
+        t('Delete live video?'),
+        t('"{title}" is removed from Facebook.', { title: v.title || t('Untitled') }),
         'Delete',
       ))
     )
@@ -132,8 +139,8 @@ export default function FacebookScreen() {
     if (
       await confirm(
         account.name,
-        'Sign out of Facebook? You can sign in again any time.',
-        'Sign out',
+        t('Sign out of Facebook? You can sign in again any time.'),
+        t('Sign out'),
       )
     ) {
       await signOutFacebook();
@@ -159,32 +166,32 @@ export default function FacebookScreen() {
       onAccount={() => void onAccount()}
       onRefresh={() => void load()}
       loading={loading}
-      createLabel="Create Live"
+      createLabel={t('Create Live')}
       onCreate={() => router.push('/facebook/create')}
       createDisabled={!target}
       testIDPrefix="fb"
       above={
         <View style={{ gap: spacing.sm }}>
-          <Text style={kitStyles.sectionLabel}>Post to</Text>
+          <Text style={kitStyles.sectionLabel}>{t('Post to')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <View style={styles.targets}>
-              {targets.map((t) => {
-                const on = target?.id === t.id;
+              {targets.map((tg) => {
+                const on = target?.id === tg.id;
                 return (
                   <Pressable
-                    key={t.id}
-                    onPress={() => void pickTarget(t)}
+                    key={tg.id}
+                    onPress={() => void pickTarget(tg)}
                     style={[styles.target, on && styles.targetOn]}
                     accessibilityState={{ selected: on }}
-                    testID={`fb-target-${t.name}`}
+                    testID={`fb-target-${tg.name}`}
                   >
-                    <Avatar uri={t.pictureUrl} name={t.name} size={32} />
+                    <Avatar uri={tg.pictureUrl} name={tg.name} size={32} />
                     <View>
                       <Text style={styles.targetName} numberOfLines={1}>
-                        {t.name}
+                        {tg.name}
                       </Text>
                       <Text style={kitStyles.muted}>
-                        {t.kind === 'page' ? 'Page' : 'Your profile'}
+                        {tg.kind === 'page' ? t('Page') : t('Your profile')}
                       </Text>
                     </View>
                   </Pressable>
@@ -196,12 +203,16 @@ export default function FacebookScreen() {
       }
     >
       {error ? <ErrorNote text={error} testID="fb-error" /> : null}
-      {!target ? <Text style={kitStyles.muted}>Choose your profile or a Page above.</Text> : null}
+      {!target ? (
+        <Text style={kitStyles.muted}>{t('Choose your profile or a Page above.')}</Text>
+      ) : null}
       {videos && videos.length === 0 ? (
         <Text style={kitStyles.muted} testID="fb-no-events">
-          No upcoming live videos on {target?.name}. Tap “Create Live” to make one, or{' '}
+          {t('No upcoming live videos on {name}. Tap “Create Live” to make one, or', {
+            name: target?.name ?? '',
+          })}{' '}
           <Text style={{ textDecorationLine: 'underline' }} onPress={streamKey}>
-            stream with a stream key
+            {t('stream with a stream key')}
           </Text>
           .
         </Text>
@@ -211,7 +222,7 @@ export default function FacebookScreen() {
           key={v.id}
           title={v.title}
           when={formatWhen(v.plannedStartTime ?? v.creationTime, 'Now')}
-          badge={STATUS_LABEL[v.status] ?? v.status}
+          badge={t(STATUS_LABEL[v.status] ?? v.status)}
           live={v.status === 'LIVE'}
           onPress={() => choose(v)}
           onDelete={v.status === 'LIVE' ? undefined : () => void onDelete(v)}

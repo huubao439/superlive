@@ -16,6 +16,7 @@ import type { YouTubeEvent } from '../../youtube/api';
 import { signOutYouTube, youtubeApi } from '../../youtube/controller';
 import { SignInRequiredError } from '../../youtube/tokens';
 import { useYouTubeSignIn } from '../../youtube/useYouTubeSignIn';
+import { useT } from '../../i18n';
 
 const PRIVACY_LABEL: Record<string, string> = {
   public: 'Public',
@@ -25,6 +26,7 @@ const PRIVACY_LABEL: Record<string, string> = {
 
 /** YouTube: "Login to YouTube" or a stream key; once signed in, your events and "+ Create Event". */
 export default function YouTubeScreen() {
+  const t = useT();
   const account = useYouTubeStore((s) => s.account);
   const { configured, ready, busy, error: signInError, signIn, redirectUri } = useYouTubeSignIn();
   const [events, setEvents] = useState<YouTubeEvent[] | null>(null);
@@ -60,15 +62,18 @@ export default function YouTubeScreen() {
     return (
       <SignInChoices
         platform="youtube"
-        title="YouTube"
+        title={t('YouTube')}
         configured={configured}
         ready={ready}
         busy={busy}
         onSignIn={() => void signIn()}
         onStreamKey={streamKey}
-        notConfiguredText={`YouTube sign-in isn't set up in this build (README §9). Redirect URI: ${redirectUri}`}
-        note="To start live stream on YouTube, you must verify your account."
-        linkLabel="Verify YouTube account now"
+        notConfiguredText={t(
+          "YouTube sign-in isn't set up in this build (README §9). Redirect URI: {redirectUri}",
+          { redirectUri },
+        )}
+        note={t('To start live stream on YouTube, you must verify your account.')}
+        linkLabel={t('Verify YouTube account now')}
         onLink={() => void Linking.openURL('https://www.youtube.com/verify')}
         error={signInError ?? error}
         testIDPrefix="yt"
@@ -89,7 +94,13 @@ export default function YouTubeScreen() {
   };
 
   const onDelete = async (e: YouTubeEvent) => {
-    if (!(await confirm('Delete event?', `"${e.title}" is removed from your channel.`, 'Delete')))
+    if (
+      !(await confirm(
+        t('Delete event?'),
+        t('"{title}" is removed from your channel.', { title: e.title }),
+        t('Delete'),
+      ))
+    )
       return;
     try {
       await youtubeApi.deleteBroadcast(e.id);
@@ -103,8 +114,8 @@ export default function YouTubeScreen() {
     if (
       await confirm(
         account.title,
-        'Sign out of this YouTube channel? You can sign in again any time.',
-        'Sign out',
+        t('Sign out of this YouTube channel? You can sign in again any time.'),
+        t('Sign out'),
       )
     ) {
       await signOutYouTube();
@@ -119,16 +130,16 @@ export default function YouTubeScreen() {
       onAccount={() => void onAccount()}
       onRefresh={() => void load()}
       loading={loading}
-      createLabel="Create Event"
+      createLabel={t('Create Event')}
       onCreate={() => router.push('/youtube/create')}
       testIDPrefix="yt"
     >
       {error ? <ErrorNote text={error} testID="yt-error" /> : null}
       {events && events.length === 0 ? (
         <Text style={kitStyles.muted} testID="yt-no-events">
-          No upcoming events. Tap “Create Event” to make one, or{' '}
+          {t('No upcoming events. Tap “Create Event” to make one, or')}{' '}
           <Text style={{ textDecorationLine: 'underline' }} onPress={streamKey}>
-            stream with a stream key
+            {t('stream with a stream key')}
           </Text>
           .
         </Text>
@@ -141,7 +152,7 @@ export default function YouTubeScreen() {
             e.scheduledStartTime ? Date.parse(e.scheduledStartTime) : undefined,
             'Now',
           )}
-          badge={e.lifeCycleStatus === 'live' ? 'Live' : (PRIVACY_LABEL[e.privacy] ?? e.privacy)}
+          badge={e.lifeCycleStatus === 'live' ? t('Live') : (PRIVACY_LABEL[e.privacy] ?? e.privacy)}
           live={e.lifeCycleStatus === 'live'}
           thumbnailUrl={e.thumbnailUrl}
           onPress={() => choose(e)}

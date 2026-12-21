@@ -22,6 +22,7 @@ declare class SuperliveEngineModule
   setZoom: SuperliveEngineApi['setZoom'];
   setFocusPoint: SuperliveEngineApi['setFocusPoint'];
   setTorch: SuperliveEngineApi['setTorch'];
+  requestPermissions: SuperliveEngineApi['requestPermissions'];
   setBitrate: SuperliveEngineApi['setBitrate'];
   setOverlayLayers: SuperliveEngineApi['setOverlayLayers'];
   updateOverlayImage: SuperliveEngineApi['updateOverlayImage'];

@@ -316,3 +316,22 @@ The live screen's Match panel shows the clock as the board shows it and has a `m
 counted time from there, keeping the clock running or paused; `formatClock(..., setAtMs)` shows
 that time and still stops at the end of the half with stoppage time after it. Changing period or
 resetting drops the set time. With the right half length, 2H starts at the half length anyway.
+
+## 15. Language, intro and resuming a live
+
+- **Language:** English and Vietnamese (M7). The English text is the key: screens call
+  `t('Text {name}', { name })` from `useT()` (`src/i18n`), lists defined outside components wrap
+  their labels in `mark()` and translate them with `t()` where they are shown, and the Vietnamese
+  text is in `src/i18n/vi.ts`. `src/i18n/__tests__/coverage.test.ts` fails when a text has no
+  Vietnamese, a Vietnamese entry is no longer used, or the `{placeholders}` differ, so adding a
+  string means adding its translation. The choice (phone language / Tiếng Việt / English) is in
+  Settings → Language and stored in `superlive.app`; "phone language" uses expo-localization.
+  iOS permission prompts are translated through `locales/*.json`.
+- **Intro:** the first launch opens `/welcome` (language, how it works, camera and microphone
+  access through `engine.requestPermissions()`). Settings → **Show the intro again** reopens it.
+- **Resuming after the app was killed:** going live saves what is streaming (never the key) in
+  `superlive.liveSession`; a normal Stop clears it. If the app closes while live, Home shows
+  **Your live was cut short** with **Resume** (opens the live screen with the same destination,
+  score and clock; a YouTube key or Facebook stream URL is fetched again) and **End** (ends the
+  YouTube/Facebook broadcast) or **Dismiss** (stream key). The score and a running clock were
+  already kept across restarts (the clock counts from a saved start time).
