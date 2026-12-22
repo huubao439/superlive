@@ -1,5 +1,5 @@
 import { createFacebookApi, FacebookError, splitStreamUrl } from '../api';
-import { endFacebookLive, ensureFacebookLive } from '../session';
+import { endFacebookLive, ensureFacebookLive, waitForFacebookStart } from '../session';
 import { fakeFacebook } from '../testing/fakeFacebook';
 
 const token = async () => 'user-token';
@@ -20,7 +20,7 @@ describe('Facebook Graph client', () => {
     expect(fb.calls[0]?.params.access_token).toBe('user-token');
   });
 
-  it('creates an unpublished live video on a Page with the Page token', async () => {
+  it('creates a live-now video on a Page with the Page token', async () => {
     const fb = fakeFacebook();
     const api = createFacebookApi(token, fb.fetchImpl);
     const v = await api.createLiveVideo(
@@ -28,12 +28,12 @@ describe('Facebook Graph client', () => {
       { title: 'Match', privacy: 'SELF' },
       'page-token',
     );
-    expect(v).toMatchObject({ title: 'Match', status: 'UNPUBLISHED' });
+    expect(v).toMatchObject({ title: 'Match', status: 'LIVE_NOW' });
     expect(v.secureStreamUrl).toMatch(/^rtmps:\/\//);
     const call = fb.calls.at(-1)!;
     expect(call).toMatchObject({ method: 'POST', path: 'P1/live_videos' });
     expect(call.params).toMatchObject({
-      status: 'UNPUBLISHED',
+      status: 'LIVE_NOW',
       access_token: 'page-token',
       title: 'Match',
     });
@@ -65,24 +65,23 @@ describe('Facebook Graph client', () => {
       { title: 'Two', scheduledAt: Date.now() + 3_600_000 },
       'page-token',
     );
+    fb.videos.get('v1')!.status = 'LIVE';
     const list = await api.listLiveVideos('P1', 'page-token');
-    expect(list.map((v) => v.title)).toEqual(['One', 'Two']);
-    expect(JSON.parse(fb.calls.at(-1)!.params.broadcast_status!)).toEqual([
-      'UNPUBLISHED',
-      'SCHEDULED_UNPUBLISHED',
-      'LIVE',
-    ]);
+    expect(list.map((v) => v.title)).toEqual(['Two', 'One']);
+    const asked = fb.calls.filter((c) => c.method === 'GET');
+    expect(asked.map((c) => c.params.broadcast_status)).toContain('["SCHEDULED_UNPUBLISHED"]');
   });
 
-  it('retries the list without planned_start_time if the field is unknown', async () => {
+  it('never asks for planned_start_time and lists without the cover if that field is unknown', async () => {
     const fb = fakeFacebook({
       failOn: { path: 'GET P1/live_videos', code: 100, message: 'nonexisting field', times: 1 },
     });
     const api = createFacebookApi(token, fb.fetchImpl);
     await expect(api.listLiveVideos('P1', 'page-token')).resolves.toEqual([]);
     const lists = fb.calls.filter((c) => c.path === 'P1/live_videos');
-    expect(lists[0]?.params.fields).toContain('planned_start_time');
-    expect(lists[1]?.params.fields).not.toContain('planned_start_time');
+    expect(lists.some((c) => c.params.fields?.includes('planned_start_time'))).toBe(false);
+    expect(lists[0]?.params.fields).toContain('video{picture}');
+    expect(lists.at(-1)?.params.fields).not.toContain('video{picture}');
   });
 
   it('explains the follower and account-age rules and expired sign-ins', async () => {
@@ -97,7 +96,7 @@ describe('Facebook Graph client', () => {
 
     const expired = fakeFacebook({ failOn: { path: 'GET me', code: 190 } });
     await expect(createFacebookApi(token, expired.fetchImpl).getMe()).rejects.toThrow(
-      'Sign in again',
+      'sign in to Facebook again',
     );
   });
 
@@ -109,11 +108,68 @@ describe('Facebook Graph client', () => {
   });
 });
 
+describe('Facebook error texts', () => {
+  it('never shows what the Graph API said', async () => {
+    const fb = fakeFacebook({
+      failOn: { path: 'GET me', code: 12345, message: '(#12345) raw graph text' },
+    });
+    const e = await createFacebookApi(token, fb.fetchImpl)
+      .getMe()
+      .catch((x: unknown) => x as Error);
+    expect((e as Error).message).toBe('Facebook could not do this (error 12345). Try again.');
+  });
+
+  it('explains a lost connection', async () => {
+    const offline = (async () => {
+      throw new TypeError('Network request failed');
+    }) as unknown as typeof fetch;
+    await expect(createFacebookApi(token, offline).getMe()).rejects.toThrow('reach Facebook');
+  });
+});
+
+describe('Facebook preview until kick-off', () => {
+  it('only watches, survives a lost connection, and never publishes', async () => {
+    const fb = fakeFacebook({ failOn: { path: 'GET v1', code: 2, times: 1 } });
+    const api = createFacebookApi(token, fb.fetchImpl);
+    const v = await api.createLiveVideo(
+      { kind: 'page', id: 'P1' },
+      { title: 'x', scheduledAt: Date.now() + 3_600_000 },
+      'pt',
+    );
+    let polls = 0;
+    const result = await waitForFacebookStart(api, v.id, 'pt', {
+      sleep: async () => {
+        if (++polls === 3) fb.videos.get(v.id)!.status = 'LIVE'; // Facebook, at kick-off
+      },
+    });
+    expect(result).toBe('live');
+    expect(fb.calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('stops when the event is cancelled', async () => {
+    const fb = fakeFacebook();
+    const api = createFacebookApi(token, fb.fetchImpl);
+    const v = await api.createLiveVideo(
+      { kind: 'page', id: 'P1' },
+      { title: 'x', scheduledAt: Date.now() + 3_600_000 },
+      'pt',
+    );
+    await api.cancelLiveVideo(v.id, 'pt');
+    await expect(waitForFacebookStart(api, v.id, 'pt', { sleep: noSleep })).resolves.toBe(
+      'cancelled',
+    );
+  });
+});
+
 describe('Facebook going live', () => {
   it('publishes once video arrives and waits for LIVE', async () => {
     const fb = fakeFacebook({ refuseGoLive: 1 });
     const api = createFacebookApi(token, fb.fetchImpl);
-    const v = await api.createLiveVideo({ kind: 'page', id: 'P1' }, { title: 'x' }, 'pt');
+    const v = await api.createLiveVideo(
+      { kind: 'page', id: 'P1' },
+      { title: 'x', scheduledAt: Date.now() + 3_600_000 },
+      'pt',
+    );
     let polls = 0;
     const result = await ensureFacebookLive(api, v.id, 'pt', {
       sleep: async () => {
@@ -128,7 +184,11 @@ describe('Facebook going live', () => {
   it('reports a timeout if no video arrives, and a permission error at once', async () => {
     const fb = fakeFacebook();
     const api = createFacebookApi(token, fb.fetchImpl);
-    const v = await api.createLiveVideo({ kind: 'page', id: 'P1' }, { title: 'x' }, 'pt');
+    const v = await api.createLiveVideo(
+      { kind: 'page', id: 'P1' },
+      { title: 'x', scheduledAt: Date.now() + 3_600_000 },
+      'pt',
+    );
     let t = 0;
     await expect(
       ensureFacebookLive(api, v.id, 'pt', {
@@ -142,7 +202,11 @@ describe('Facebook going live', () => {
       failOn: { path: 'POST v1', code: 200, message: 'Permissions error' },
     });
     const api2 = createFacebookApi(token, denied.fetchImpl);
-    const v2 = await api2.createLiveVideo({ kind: 'page', id: 'P1' }, { title: 'x' }, 'pt');
+    const v2 = await api2.createLiveVideo(
+      { kind: 'page', id: 'P1' },
+      { title: 'x', scheduledAt: Date.now() + 3_600_000 },
+      'pt',
+    );
     await expect(ensureFacebookLive(api2, v2.id, 'pt', { sleep: noSleep })).rejects.toThrow(
       'missing a Facebook permission',
     );
@@ -151,13 +215,21 @@ describe('Facebook going live', () => {
   it('ends a live video, and leaves one that never went live', async () => {
     const fb = fakeFacebook();
     const api = createFacebookApi(token, fb.fetchImpl);
-    const live = await api.createLiveVideo({ kind: 'page', id: 'P1' }, { title: 'a' }, 'pt');
-    const idle = await api.createLiveVideo({ kind: 'page', id: 'P1' }, { title: 'b' }, 'pt');
+    const live = await api.createLiveVideo(
+      { kind: 'page', id: 'P1' },
+      { title: 'a', scheduledAt: Date.now() + 3_600_000 },
+      'pt',
+    );
+    const idle = await api.createLiveVideo(
+      { kind: 'page', id: 'P1' },
+      { title: 'b', scheduledAt: Date.now() + 3_600_000 },
+      'pt',
+    );
     fb.startIngest(live.id);
     await ensureFacebookLive(api, live.id, 'pt', { sleep: noSleep });
     await expect(endFacebookLive(api, live.id, 'pt')).resolves.toBe('completed');
     expect(fb.videos.get(live.id)?.status).toBe('VOD');
     await expect(endFacebookLive(api, idle.id, 'pt')).resolves.toBe('notLive');
-    expect(fb.videos.get(idle.id)?.status).toBe('UNPUBLISHED');
+    expect(fb.videos.get(idle.id)?.status).toBe('SCHEDULED_UNPUBLISHED');
   });
 });

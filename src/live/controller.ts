@@ -3,19 +3,23 @@ import { endFacebookBroadcast, startFacebookLive } from '../facebook/controller'
 import { getStreamKey, useDestinationStore } from '../store/destinationStore';
 import { useFacebookStore } from '../store/facebookStore';
 import { useLiveSessionStore } from '../store/liveSessionStore';
-import type { LiveTarget } from '../store/liveTargetStore';
+import { useLiveTargetStore, type LiveTarget } from '../store/liveTargetStore';
 import { useYouTubeStore } from '../store/youtubeStore';
 import { endYouTubeBroadcast, startYouTubeEvent } from '../youtube/controller';
 import { t } from '../i18n';
 
 /** Starts streaming to the chosen target (stream key, YouTube event or Facebook live video). */
-export async function startLive(target: LiveTarget): Promise<void> {
-  await startTarget(target);
+export async function startLive(target: LiveTarget, mode?: 'now' | 'wait'): Promise<void> {
+  if (target.kind === 'facebook') {
+    // "Go live now" makes the live video here, so the target gets its id.
+    target = await startFacebookLive(target, mode);
+    useLiveTargetStore.getState().setTarget(target);
+  } else await startTarget(target);
   // Remembered until a normal stop, so a live cut short by the app closing can be resumed.
   useLiveSessionStore.getState().begin(target);
 }
 
-async function startTarget(target: LiveTarget): Promise<void> {
+async function startTarget(target: Exclude<LiveTarget, { kind: 'facebook' }>): Promise<void> {
   switch (target.kind) {
     case 'key': {
       const key = await getStreamKey(target.destinationId);
@@ -39,9 +43,6 @@ async function startTarget(target: LiveTarget): Promise<void> {
         title: target.title,
         boundStreamId: target.boundStreamId,
       });
-      return;
-    case 'facebook':
-      await startFacebookLive(target.target, { id: target.liveVideoId, title: target.title });
       return;
   }
 }

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ErrorNote, kitStyles } from '../../components/kit';
 import type { FacebookLiveVideo, FacebookPage, FacebookTarget } from '../../facebook/api';
 import {
+  cancelFacebookMatch,
   deleteFacebookEvent,
   facebookPages,
   listFacebookEvents,
@@ -21,6 +22,8 @@ import {
   SignInChoices,
 } from '../../features/platforms/components';
 import { confirm } from '../../lib/confirm';
+import { formatVn } from '../../lib/vnTime';
+import { Button } from '../../components/ui';
 import { useFacebookStore } from '../../store/facebookStore';
 import { useLiveTargetStore } from '../../store/liveTargetStore';
 import { colors, radius, spacing } from '../../theme';
@@ -29,6 +32,7 @@ import { mark, useT } from '../../i18n';
 const STATUS_LABEL: Record<string, string> = {
   UNPUBLISHED: mark('Ready'),
   SCHEDULED_UNPUBLISHED: mark('Scheduled'),
+  SCHEDULED_LIVE: mark('Scheduled'),
   LIVE: mark('Live now'),
 };
 
@@ -37,6 +41,7 @@ export default function FacebookScreen() {
   const t = useT();
   const account = useFacebookStore((s) => s.account);
   const target = useFacebookStore((s) => s.target);
+  const declined = useFacebookStore((s) => s.declined);
   const { configured, ready, busy, error: signInError, signIn, redirectUri } = useFacebookSignIn();
   const [pages, setPages] = useState<FacebookPage[]>(facebookPages());
   const [videos, setVideos] = useState<FacebookLiveVideo[] | null>(null);
@@ -107,6 +112,10 @@ export default function FacebookScreen() {
 
   const choose = (v: FacebookLiveVideo) => {
     if (!target) return;
+    if (v.status.startsWith('SCHEDULED')) {
+      router.push({ pathname: '/facebook/match', params: { id: v.id } });
+      return;
+    }
     useLiveTargetStore.getState().setTarget({
       kind: 'facebook',
       liveVideoId: v.id,
@@ -119,16 +128,20 @@ export default function FacebookScreen() {
 
   const onDelete = async (v: FacebookLiveVideo) => {
     if (!target) return;
+    const scheduled = v.status.startsWith('SCHEDULED');
+    const title = v.title || t('Untitled');
     if (
       !(await confirm(
-        t('Delete live video?'),
-        t('"{title}" is removed from Facebook.', { title: v.title || t('Untitled') }),
-        'Delete',
+        scheduled ? t('Cancel this match?') : t('Delete live video?'),
+        scheduled
+          ? t('"{title}" is cancelled on Facebook. This can’t be undone.', { title })
+          : t('"{title}" is removed from Facebook.', { title }),
+        scheduled ? t('Cancel match') : t('Delete'),
       ))
     )
       return;
     try {
-      await deleteFacebookEvent(target, v.id);
+      await (scheduled ? cancelFacebookMatch : deleteFacebookEvent)(target, v.id);
       setVideos(await listFacebookEvents(target));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -197,10 +210,26 @@ export default function FacebookScreen() {
               );
             })}
           </View>
+          {target?.kind === 'page' ? (
+            <Button
+              label={t('Schedule match')}
+              onPress={() => router.push('/facebook/schedule')}
+              testID="fb-schedule"
+            />
+          ) : null}
         </View>
       }
     >
       {error ? <ErrorNote text={error} testID="fb-error" /> : null}
+      {declined.length ? (
+        <ErrorNote
+          text={t(
+            'You did not allow everything SuperLive needs ({permissions}). Sign out, sign in again and allow it.',
+            { permissions: declined.join(', ') },
+          )}
+          testID="fb-declined"
+        />
+      ) : null}
       {!target ? (
         <Text style={kitStyles.muted}>{t('Choose your profile or a Page above.')}</Text>
       ) : null}
@@ -219,7 +248,14 @@ export default function FacebookScreen() {
         <EventRow
           key={v.id}
           title={v.title}
-          when={formatWhen(v.plannedStartTime ?? v.creationTime, 'Now')}
+          when={
+            v.plannedStartTime
+              ? formatVn(v.plannedStartTime)
+              : v.status.startsWith('SCHEDULED')
+                ? t('Time on Facebook')
+                : formatWhen(v.creationTime, t('Now'))
+          }
+          thumbnailUrl={v.coverUrl}
           badge={t(STATUS_LABEL[v.status] ?? v.status)}
           live={v.status === 'LIVE'}
           onPress={() => choose(v)}

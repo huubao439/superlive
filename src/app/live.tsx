@@ -18,7 +18,10 @@ import { Glass } from '../components/Glass';
 import { GlassIcon as RoundIcon, RedSwitch, type IconName } from '../components/kit';
 import { Button, Segmented, Stepper } from '../components/ui';
 import { engine, EnginePreview } from '../engine';
+import { FacebookSignInRequiredError } from '../facebook/errors';
+import { useFacebookStore } from '../store/facebookStore';
 import { BroadcastBanner } from '../features/live/BroadcastBanner';
+import { FacebookLiveSheets } from '../features/live/FacebookLiveSheets';
 import { ViewerCount } from '../features/live/ViewerCount';
 import { CameraGestures, MAX_ZOOM, MIN_ZOOM } from '../features/live/CameraGestures';
 import { DraggablePanel, type PanelBounds } from '../features/live/DraggablePanel';
@@ -90,6 +93,8 @@ export default function LiveScreen() {
   const [zoom, setZoom] = useState(1);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [fbSheet, setFbSheet] = useState<'start' | 'status' | null>(null);
   const preview = useEngineStore((s) => s.preview);
   const active = isStreamActive(status.status);
 
@@ -98,13 +103,25 @@ export default function LiveScreen() {
   const shown = overlays.filter((o) => o.visible).length;
   const link = useWatchLink(target);
 
-  const goLive = async () => {
+  const goLive = async (mode?: 'now' | 'wait') => {
     if (!target) return;
+    // A scheduled Facebook match: on air at once, or a private preview until kick-off?
+    const early =
+      target.kind === 'facebook' &&
+      target.scheduled &&
+      (!target.plannedStartTime || target.plannedStartTime > Date.now());
+    if (early && !mode && !hasOpenBroadcast()) {
+      setFbSheet('start');
+      return;
+    }
+    setFbSheet(null);
+    setNeedsSignIn(false);
     setError(null);
     setStarting(true);
     try {
-      await startLive(target);
+      await startLive(target, mode);
     } catch (e) {
+      setNeedsSignIn(e instanceof FacebookSignInRequiredError);
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setStarting(false);
@@ -115,10 +132,13 @@ export default function LiveScreen() {
   const leave = () => (router.canGoBack() ? router.back() : router.replace('/setup'));
 
   const stop = async () => {
-    const detail = hasOpenBroadcast()
-      ? t('The broadcast ends for all viewers. The recording stays on your channel / Page.')
-      : t('The stream ends for all viewers.');
-    if (!(await confirm(t('End the stream?'), detail, t('End stream')))) return;
+    const inPreview = useFacebookStore.getState().current?.phase === 'preview';
+    const detail = inPreview
+      ? t('This is a private preview. The match stays scheduled on Facebook.')
+      : hasOpenBroadcast()
+        ? t('The broadcast ends for all viewers. The recording stays on your channel / Page.')
+        : t('The stream ends for all viewers.');
+    if (!(await confirm(t('Stop stream?'), detail, t('End stream')))) return;
     await stopLive();
     leave();
   };
@@ -262,7 +282,7 @@ export default function LiveScreen() {
           </View>
           {active ? (
             <View style={styles.timerGroup} pointerEvents="box-none">
-              <BroadcastBanner streamActive pill />
+              <BroadcastBanner streamActive pill onPress={() => setFbSheet('status')} />
               <ViewerCount />
             </View>
           ) : null}
@@ -283,7 +303,9 @@ export default function LiveScreen() {
             </View>
             {timer}
             <View style={[styles.topCenterSide, styles.topCenterRight]} pointerEvents="box-none">
-              {active ? <BroadcastBanner streamActive pill /> : null}
+              {active ? (
+                <BroadcastBanner streamActive pill onPress={() => setFbSheet('status')} />
+              ) : null}
             </View>
           </View>
           <View
@@ -338,7 +360,22 @@ export default function LiveScreen() {
         {warnings.map((w) => (
           <Note key={w.id} level={w.level} text={w.text} testID={`live-warning-${w.id}`} />
         ))}
-        {error ? <Note level="danger" text={error} testID="live-error" /> : null}
+        {error ? (
+          <Note
+            level="danger"
+            text={error}
+            testID="live-error"
+            action={
+              needsSignIn
+                ? {
+                    label: t('Sign in'),
+                    onPress: () => router.push('/facebook'),
+                    testID: 'live-signin',
+                  }
+                : undefined
+            }
+          />
+        ) : null}
         {!target && !active && !hasOpenBroadcast() ? (
           <Note
             level="warn"
@@ -454,6 +491,11 @@ export default function LiveScreen() {
         </View>
       </View>
 
+      <FacebookLiveSheets
+        open={fbSheet}
+        onClose={() => setFbSheet(null)}
+        onStart={(mode) => void goLive(mode)}
+      />
       {panel === 'overlays' ? (
         <SidePanel
           id="Overlays"

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-import type { FacebookTarget } from '../facebook/api';
+import type { FacebookPrivacy, FacebookTarget } from '../facebook/api';
 import type { Platform } from '../stream/destinations';
 import { t } from '../i18n';
 
@@ -21,7 +21,12 @@ export type LiveTarget =
       title: string;
       target: FacebookTarget;
       plannedStartTime?: number;
+      /** A scheduled event: GO LIVE offers "Start now" or "Wait for kick-off". */
+      scheduled?: boolean;
+      /** "Go live now": the live video is made at GO LIVE (liveVideoId is empty until then). */
+      now?: { title: string; description?: string; privacy?: FacebookPrivacy };
     };
+export type FacebookLiveTarget = Extract<LiveTarget, { kind: 'facebook' }>;
 
 type LiveTargetState = {
   target: LiveTarget | null;

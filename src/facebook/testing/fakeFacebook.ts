@@ -51,6 +51,9 @@ export function fakeFacebook(
         picture: { data: { url: 'https://x/me.jpg' } },
       });
     }
+    if (method === 'GET' && path === 'me/permissions') {
+      return json(200, { data: [{ permission: 'publish_video', status: 'declined' }] });
+    }
     if (method === 'GET' && path === 'me/accounts') {
       return json(200, { data: [{ id: 'P1', name: 'OTSV FC', access_token: 'page-token' }] });
     }
@@ -102,6 +105,14 @@ export function fakeFacebook(
       if (method === 'DELETE') {
         videos.delete(one[1]!);
         return json(200, { success: true });
+      }
+      if (params.status === 'SCHEDULED_CANCELED') {
+        v.status = 'SCHEDULED_CANCELED';
+        return json(200, { id: one[1] });
+      }
+      if (params.title || params.event_params) {
+        v.title = params.title ?? v.title;
+        return json(200, { id: one[1] });
       }
       if (params.status === 'LIVE_NOW') {
         if (refusals > 0 || !v.receiving) {

@@ -238,29 +238,28 @@ With a Google account signed in, Go Live creates a new YouTube broadcast each ti
 - On web the sign-in lasts one hour (Google's browser flow has no refresh token); on the iPhone it refreshes by itself.
 - If a stream fails mid-match, the Live screen offers **Retry** (same watch link) or **End broadcast**. If you stop, the broadcast ends and the recording stays on the channel. An event that never went live is kept, so you can use it later or delete it from the events list.
 
-## 10. Facebook sign-in (Meta app)
+## 10. Facebook sign-in and matches (Meta app)
 
-With Facebook signed in, you pick your profile or one of your Pages, create a live video (now or scheduled up to 7 days ahead), and the app starts and ends it. A stream key from Live Producer keeps working without this.
+Sign in, pick your profile or a Page, then **Create Live** (go live now) or, on a Page, **Schedule match** (a Facebook live video event). A stream key from Live Producer keeps working without this.
 
-**One-time setup** (free, about 15 minutes):
+**Setup (done for the SuperLive Meta app):** use cases "Live Video API" and "Manage everything on your Page"; Facebook Login for Business with a configuration (user access token; `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `publish_video`); iOS platform with bundle ID `com.superlive.app`. The App Secret is never used: don't paste it anywhere.
 
-1. Open <https://developers.facebook.com/apps> → **Create app** → use case **Other** → type **Business** (or the "Facebook Login" use case if offered). Name it _SuperLive_.
-2. Add the product **Facebook Login** (not "for Business"). Under **Settings**:
-   - **Valid OAuth Redirect URIs:** `http://localhost:8081/oauthredirect` (for web testing).
-   - Keep **Client OAuth login** and **Web OAuth login** on.
-3. **App settings → Basic → Add platform → iOS:** bundle ID `com.superlive.app`. Copy the **App ID** at the top. Ignore the App Secret: the app never uses one, so don't paste it anywhere.
-4. **Permissions** (App Review → Permissions and features, or the use case's permissions): add `public_profile`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts` and `publish_video`. In development mode they work for people with a role on the app without review.
-5. Put the App ID where the app can find it:
-   - **PC:** add `EXPO_PUBLIC_FACEBOOK_APP_ID=1234567890` to `.env` and restart `npx expo start`.
-   - **iPhone build:** add a repository variable `EXPO_PUBLIC_FACEBOOK_APP_ID` (same place as §9). `app.config.js` registers the `fb<APP_ID>` redirect scheme.
+- **PC:** `EXPO_PUBLIC_FB_APP_ID` and `EXPO_PUBLIC_FB_CONFIG_ID` in `.env`, then restart `npx expo start`.
+- **iPhone build:** repository variables with the same names (same place as §9). `app.config.js` registers the `fb<APP_ID>` scheme.
+- **Redirects:** web uses `http://localhost:8081/oauthredirect` (allowed automatically in Development mode); the iPhone uses `fb<APP_ID>://authorize`. If Facebook says "URL blocked" on the iPhone, add that address under Valid OAuth Redirect URIs.
+
+**Matches:**
+
+- Kick-off is Vietnam time, 10 minutes to 7 days ahead (Facebook's limit for apps). For later matches create the event in Live Producer: it shows in the list too.
+- The match page has the link and a ready Zalo message to copy or share, plus Edit and Cancel.
+- GO LIVE on a match asks **Start now** (public at once) or **Wait for kick-off** (private preview; Facebook puts it on air at the start time if video is arriving). Tap the status label at the top of the live screen for the link and **Start now**. Stopping a preview keeps the match scheduled.
+- Facebook doesn't return the start time except in a deprecated field the app doesn't use: matches made or edited in the app show the time saved on the phone, others say "Time on Facebook".
 
 **Good to know:**
 
-- While the Meta app is in **development mode**, only accounts with a role on it (admin, developer, tester) can sign in. Others need App Review and a published app.
-- Facebook only allows live video from accounts at least 60 days old, on a profile or Page with at least 100 followers. The app explains these errors plainly.
-- **Announce a match early:** on a Page, turn on **Schedule** in Create Live (10 minutes to 7 days ahead) and add an **Event cover photo**. If Facebook returns an event for it, the setup and live screens have a Share button with the event link before the match. If Facebook refuses the picture, the live is created without it. Facebook can put a scheduled live on air by itself at the planned time if it is already receiving video.
-- The sign-in token lasts about 1–2 hours (no app secret means no long-lived token), so sign in again before each match. Page tokens are never saved.
-- Facebook starts showing the video a few seconds after the stream arrives; the Live screen shows "Starting…" until then.
+- In **development mode** only accounts with a role on the Meta app can sign in. Others need App Review and a published app.
+- Facebook only allows live video from accounts at least 60 days old, on a profile or Page with at least 100 followers.
+- The sign-in can't be renewed without a server. Settings shows until when it lasts: sign in again before a match if it is short.
 
 ## 11. Pro scoreboard (engine-drawn, GOAL animation)
 

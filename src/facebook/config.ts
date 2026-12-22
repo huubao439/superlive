@@ -3,7 +3,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 /**
- * Facebook Login settings. The App ID comes from EXPO_PUBLIC_FACEBOOK_APP_ID (a gitignored .env
+ * Facebook Login settings. The App ID comes from EXPO_PUBLIC_FB_APP_ID (a gitignored .env
  * locally, a GitHub repository variable in the iOS build) or `expo.extra.facebook.appId`.
  * App IDs are public; the app secret is never used or stored anywhere in the app.
  */
@@ -14,7 +14,7 @@ export const GRAPH_VERSION = 'v27.0';
 export const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
 
 export function facebookAppId(): string {
-  return (process.env.EXPO_PUBLIC_FACEBOOK_APP_ID || extra.appId || '').trim();
+  return (process.env.EXPO_PUBLIC_FB_APP_ID || extra.appId || '').trim();
 }
 
 /**
@@ -23,7 +23,7 @@ export function facebookAppId(): string {
  * a scope list, as Meta recommends; the configuration holds the permissions. Not a secret.
  */
 export function facebookConfigId(): string {
-  return (process.env.EXPO_PUBLIC_FACEBOOK_CONFIG_ID || extra.configId || '').trim();
+  return (process.env.EXPO_PUBLIC_FB_CONFIG_ID || extra.configId || '').trim();
 }
 
 /** What the login dialog asks for: the configuration if there is one, otherwise the scopes. */

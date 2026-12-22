@@ -4,6 +4,7 @@
  */
 import { GRAPH_BASE } from './config';
 import { t } from '../i18n';
+import { FacebookSignInRequiredError } from './errors';
 
 export type FacebookUser = { id: string; name: string; pictureUrl?: string };
 
@@ -38,11 +39,12 @@ export type FacebookLiveVideo = {
   status: LiveVideoStatus;
   secureStreamUrl?: string;
   permalinkUrl?: string;
-  /** Epoch ms of the planned start (scheduled videos). */
+  /** Epoch ms of the planned start, as saved on this phone (Facebook doesn't return it). */
   plannedStartTime?: number;
   creationTime?: number;
   /** The public Facebook event made for a scheduled live video (only known when creating it). */
   eventId?: string;
+  coverUrl?: string;
 };
 
 export class FacebookError extends Error {
@@ -57,12 +59,11 @@ export class FacebookError extends Error {
   }
 }
 
-/** Plain-language messages for the errors an operator can actually hit. */
-export function friendlyFacebookError(
-  code: number | undefined,
-  subcode: number | undefined,
-  apiMessage: string,
-): string {
+/**
+ * Plain-language messages for the errors an operator can actually hit. Facebook's own text is only
+ * written to the console, never shown.
+ */
+export function friendlyFacebookError(code: number | undefined, subcode?: number): string {
   if (subcode === 1363120) {
     return t('Facebook only allows live video from accounts that are at least 60 days old.');
   }
@@ -71,19 +72,25 @@ export function friendlyFacebookError(
       'Facebook needs the profile or Page to have at least 100 followers before it can go live.',
     );
   }
-  if (code === 190) return t('Your Facebook sign-in has expired. Sign in again.');
   if (code === 4 || code === 17 || code === 32 || code === 613) {
     return t('Facebook API limit reached. Wait a few minutes and try again.');
   }
-  if (code === 10 || code === 200 || (code !== undefined && code >= 200 && code < 300)) {
+  if (code === 10 || (code !== undefined && code >= 200 && code < 300)) {
     return t(
-      'SuperLive is missing a Facebook permission ({apiMessage}). Sign out, sign in again and allow everything it asks for. While the Meta app is in development mode, only people with a role on the app can grant these permissions.',
-      { apiMessage },
+      'SuperLive is missing a Facebook permission. Sign out, sign in again and allow everything it asks for. While the Meta app is in development mode, only people with a role on the app can use it.',
     );
   }
-  return code !== undefined
-    ? t('Facebook error {code}: {apiMessage}', { code, apiMessage })
-    : t('Facebook error: {apiMessage}', { apiMessage });
+  if (code === 1000) {
+    return t(
+      'Facebook did not accept the kick-off time. It must be in the future and at most 7 days ahead.',
+    );
+  }
+  if (code === 1005) return t('Facebook did not accept the cover photo.');
+  if (code === 368) return t('Facebook has temporarily blocked this action. Try again later.');
+  if (code === 1 || code === 2) {
+    return t('Facebook has a temporary problem. Try again in a minute.');
+  }
+  return t('Facebook could not do this (error {code}). Try again.', { code: code ?? '?' });
 }
 
 type Params = Record<string, string | undefined>;
@@ -94,8 +101,7 @@ const encode = (params: Params) =>
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v as string)}`)
     .join('&');
 
-const toMs = (t?: string | number) =>
-  t === undefined ? undefined : typeof t === 'number' ? t * 1000 : Date.parse(t) || undefined;
+const toMs = (time?: string) => (time ? Date.parse(time) || undefined : undefined);
 
 type RawLiveVideo = {
   id: string;
@@ -105,9 +111,9 @@ type RawLiveVideo = {
   secure_stream_url?: string;
   stream_url?: string;
   permalink_url?: string;
-  planned_start_time?: string | number;
   creation_time?: string;
   event_id?: string;
+  video?: { picture?: string };
 };
 
 function toLiveVideo(v: RawLiveVideo): FacebookLiveVideo {
@@ -122,10 +128,21 @@ function toLiveVideo(v: RawLiveVideo): FacebookLiveVideo {
         ? v.permalink_url
         : `https://www.facebook.com${v.permalink_url}`
       : undefined,
-    plannedStartTime: toMs(v.planned_start_time),
     creationTime: toMs(v.creation_time),
     eventId: v.event_id,
+    coverUrl: v.video?.picture,
   };
+}
+
+/** Ended or cancelled: it can't be streamed to any more. */
+export const isOver = (status: LiveVideoStatus) =>
+  ['VOD', 'PROCESSING', 'LIVE_STOPPED', 'SCHEDULED_CANCELED'].includes(status);
+
+/** The start time, with the cover's web address if there is one. */
+function eventParams(startMs?: number, cover?: string): string | undefined {
+  if (!startMs) return undefined;
+  const start_time = Math.floor(startMs / 1000);
+  return cover ? JSON.stringify({ start_time, cover }) : String(start_time);
 }
 
 const LIST_FIELDS = 'id,title,description,status,secure_stream_url,permalink_url,creation_time';
@@ -151,7 +168,7 @@ export function createFacebookApi(
       for (const [k, v] of Object.entries(all)) if (v !== undefined) body.append(k, v);
       body.append('source', file);
     } else if (method !== 'GET') body = encode(all);
-    const res = await fetchImpl(url, {
+    const init: RequestInit = {
       method,
       headers: {
         Accept: 'application/json',
@@ -160,19 +177,33 @@ export function createFacebookApi(
           : {}),
       },
       body,
-    });
-    const text = await res.text();
-    const json = (text ? JSON.parse(text) : {}) as {
-      error?: { message?: string; code?: number; error_subcode?: number };
     };
+    let res: Response;
+    let text: string;
+    try {
+      res = await fetchImpl(url, init);
+      text = await res.text();
+    } catch (e) {
+      console.log('Facebook request failed', method, path, e instanceof Error ? e.message : e);
+      throw new Error(t('Can’t reach Facebook. Check the internet connection and try again.'));
+    }
+    let json: { error?: { message?: string; code?: number; error_subcode?: number } } = {};
+    try {
+      if (text) json = JSON.parse(text);
+    } catch {
+      json = { error: { message: 'not JSON' } };
+    }
     if (!res.ok || json.error) {
       const err = json.error;
-      const message = err?.message ?? res.statusText ?? t('request failed');
+      console.log('Facebook error', method, path, res.status, JSON.stringify(err ?? null));
+      if (err?.code === 190) {
+        throw new FacebookSignInRequiredError(t('Please sign in to Facebook again.'));
+      }
       throw new FacebookError(
         res.status,
         err?.code,
         err?.error_subcode,
-        friendlyFacebookError(err?.code, err?.error_subcode, message),
+        friendlyFacebookError(err?.code, err?.error_subcode),
       );
     }
     return json as T;
@@ -186,6 +217,16 @@ export function createFacebookApi(
         { fields: 'id,name,picture.width(100).height(100)' },
       );
       return { id: r.id, name: r.name ?? 'Facebook user', pictureUrl: r.picture?.data?.url };
+    },
+
+    /** Permissions the person said no to in the sign-in window. */
+    async getDeclined(): Promise<string[]> {
+      const r = await request<{ data?: { permission: string; status: string }[] }>(
+        'GET',
+        'me/permissions',
+        {},
+      );
+      return (r.data ?? []).filter((p) => p.status === 'declined').map((p) => p.permission);
     },
 
     /** Pages the user manages, each with its own Page access token (kept in memory only). */
@@ -223,40 +264,50 @@ export function createFacebookApi(
         }));
     },
 
-    /** Upcoming (unpublished / scheduled) and live videos of a profile or Page, newest first. */
+    /**
+     * Upcoming matches (also ones made by hand in Live Producer), other unpublished lives and what
+     * is live now. All pages of the list are read, so no event is missed.
+     */
     async listLiveVideos(targetId: string, token?: string): Promise<FacebookLiveVideo[]> {
-      const params = {
-        broadcast_status: JSON.stringify(['UNPUBLISHED', 'SCHEDULED_UNPUBLISHED', 'LIVE']),
-        limit: '25',
+      type R = {
+        data?: RawLiveVideo[];
+        paging?: { cursors?: { after?: string }; next?: string };
       };
-      type R = { data?: RawLiveVideo[] };
-      let r: R;
-      try {
-        r = await request<R>(
-          'GET',
-          `${targetId}/live_videos`,
-          {
-            ...params,
-            fields: `${LIST_FIELDS},planned_start_time`,
-          },
-          token,
-        );
-      } catch (e) {
-        // Older/other API versions may not know planned_start_time: list without it.
-        if (!(e instanceof FacebookError && e.code === 100)) throw e;
-        r = await request<R>(
-          'GET',
-          `${targetId}/live_videos`,
-          { ...params, fields: LIST_FIELDS },
-          token,
-        );
-      }
-      return (r.data ?? []).map(toLiveVideo).filter((v) => v.status !== 'VOD');
+      const read = async (statuses: string[], fields: string) => {
+        const all: RawLiveVideo[] = [];
+        let after: string | undefined;
+        for (let i = 0; i < 5; i++) {
+          const r = await request<R>(
+            'GET',
+            `${targetId}/live_videos`,
+            { broadcast_status: JSON.stringify(statuses), limit: '50', fields, after },
+            token,
+          );
+          all.push(...(r.data ?? []));
+          after = r.paging?.next ? r.paging.cursors?.after : undefined;
+          if (!after) break;
+        }
+        return all;
+      };
+      const readWithCover = async (statuses: string[]) => {
+        try {
+          return await read(statuses, `${LIST_FIELDS},video{picture}`);
+        } catch (e) {
+          // The picture is a nice-to-have: list without it if Facebook doesn't know the field.
+          if (!(e instanceof FacebookError && e.code === 100)) throw e;
+          return read(statuses, LIST_FIELDS);
+        }
+      };
+      const [scheduled, others] = await Promise.all([
+        readWithCover(['SCHEDULED_UNPUBLISHED']),
+        readWithCover(['UNPUBLISHED', 'LIVE']),
+      ]);
+      return [...scheduled, ...others].map(toLiveVideo).filter((v) => !isOver(v.status));
     },
 
     /**
-     * Creates a live video that waits for the stream: UNPUBLISHED (start now; Facebook may delete
-     * it after a few hours unused) or SCHEDULED_UNPUBLISHED with a start time (up to 7 days ahead).
+     * Creates a live video. With a start time (up to 7 days ahead) it is a scheduled event that
+     * waits; without one it is LIVE_NOW: on air as soon as Facebook receives the stream.
      */
     async createLiveVideo(
       target: Pick<FacebookTarget, 'kind' | 'id'>,
@@ -270,20 +321,14 @@ export function createFacebookApi(
       },
       token?: string,
     ): Promise<FacebookLiveVideo> {
-      const start = opts.scheduledAt ? Math.floor(opts.scheduledAt / 1000) : undefined;
       const r = await request<RawLiveVideo>(
         'POST',
         `${target.id}/live_videos`,
         {
           title: opts.title.slice(0, 254),
           description: opts.description || undefined,
-          status: opts.scheduledAt ? 'SCHEDULED_UNPUBLISHED' : 'UNPUBLISHED',
-          event_params:
-            start === undefined
-              ? undefined
-              : opts.coverUrl
-                ? JSON.stringify({ start_time: start, cover: opts.coverUrl })
-                : String(start),
+          status: opts.scheduledAt ? 'SCHEDULED_UNPUBLISHED' : 'LIVE_NOW',
+          event_params: eventParams(opts.scheduledAt, opts.coverUrl),
           privacy:
             target.kind === 'profile' && opts.privacy
               ? JSON.stringify({ value: opts.privacy })
@@ -296,7 +341,7 @@ export function createFacebookApi(
         ...toLiveVideo(r),
         title: opts.title,
         description: opts.description ?? '',
-        status: opts.scheduledAt ? 'SCHEDULED_UNPUBLISHED' : 'UNPUBLISHED',
+        status: opts.scheduledAt ? 'SCHEDULED_UNPUBLISHED' : 'LIVE_NOW',
         plannedStartTime: opts.scheduledAt,
       };
     },
@@ -333,6 +378,28 @@ export function createFacebookApi(
     async getLiveVideo(id: string, token?: string): Promise<FacebookLiveVideo> {
       const r = await request<RawLiveVideo>('GET', id, { fields: LIST_FIELDS }, token);
       return toLiveVideo(r);
+    },
+
+    /** Changes a scheduled live video; only what is given is sent. */
+    async updateLiveVideo(
+      id: string,
+      changes: { title?: string; description?: string; scheduledAt?: number; coverUrl?: string },
+      token?: string,
+    ): Promise<void> {
+      await request(
+        'POST',
+        id,
+        {
+          title: changes.title?.slice(0, 254),
+          description: changes.description,
+          event_params: eventParams(changes.scheduledAt, changes.coverUrl),
+        },
+        token,
+      );
+    },
+
+    async cancelLiveVideo(id: string, token?: string): Promise<void> {
+      await request('POST', id, { status: 'SCHEDULED_CANCELED' }, token);
     },
 
     /** Publishes the video now. Facebook goes live once it is receiving the stream. */

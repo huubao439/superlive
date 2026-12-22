@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Linking, Share, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/ui';
 import {
@@ -21,6 +21,7 @@ import { mark, useT } from '../../i18n';
 
 const PHASE = {
   starting: mark('Starting…'),
+  preview: mark('Private preview'),
   live: mark('● Live'),
   waiting: mark('Not live yet'),
   ending: mark('Ending…'),
@@ -34,7 +35,10 @@ export function BroadcastBanner({
   streamActive,
   compact,
   pill,
+  onPress,
 }: {
+  /** Pill only: opens the details (Facebook). */
+  onPress?: () => void;
   streamActive: boolean;
   compact?: boolean;
   /** Just a small status label (platform logo + phase), for the live screen's top row. */
@@ -98,7 +102,11 @@ export function BroadcastBanner({
   if (pill) {
     if (failed) return null;
     return (
-      <View
+      <Pressable
+        onPress={current.platform === 'Facebook' ? onPress : undefined}
+        disabled={!onPress || current.platform !== 'Facebook'}
+        hitSlop={8}
+        accessibilityRole="button"
         style={[styles.pill, current.phase === 'live' && styles.pillLive]}
         testID="broadcast-banner"
       >
@@ -110,7 +118,7 @@ export function BroadcastBanner({
         <Text style={styles.pillText} numberOfLines={1} testID="broadcast-phase">
           {t(PHASE[current.phase])}
         </Text>
-      </View>
+      </Pressable>
     );
   }
   const label = failed

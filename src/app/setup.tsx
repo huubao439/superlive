@@ -21,11 +21,12 @@ import { useOverlayStore } from '../store/overlayStore';
 import { bitrateFor, effectiveFps, QUALITY_PRESETS } from '../stream/quality';
 import { colors, radius, spacing } from '../theme';
 import { useT } from '../i18n';
+import { toVnWall } from '../lib/vnTime';
 import { useWatchLink } from '../live/useWatchLink';
 
 function startTime(t: LiveTarget): number | null {
   if (t.kind === 'youtube' && t.scheduledStartTime) return Date.parse(t.scheduledStartTime);
-  if (t.kind === 'facebook' && t.plannedStartTime) return t.plannedStartTime;
+  if (t.kind === 'facebook' && t.plannedStartTime) return toVnWall(t.plannedStartTime);
   return null;
 }
 

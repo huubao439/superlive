@@ -1,4 +1,6 @@
-import { FacebookError, type FacebookApi } from './api';
+import { t } from '../i18n';
+import { FacebookError, isOver, type FacebookApi } from './api';
+import { FacebookSignInRequiredError } from './errors';
 
 type WaitOpts = {
   timeoutMs?: number;
@@ -31,22 +33,50 @@ export async function ensureFacebookLive(
     if (opts.cancelled?.()) return 'cancelled';
     const video = await api.getLiveVideo(liveVideoId, token);
     if (video.status === 'LIVE') return 'live';
-    if (video.status === 'VOD' || video.status === 'SCHEDULED_CANCELED') return 'cancelled';
-    if (!published || !isLive(video.status)) {
+    if (isOver(video.status)) return 'cancelled';
+    // LIVE_NOW: already told to publish; it goes live when Facebook has the video.
+    if (isLive(video.status)) published = true;
+    else {
       try {
         await api.goLive(liveVideoId, token);
         published = true;
       } catch (e) {
-        // Permission and sign-in problems won't fix themselves: report them straight away.
-        if (e instanceof FacebookError && (e.code === 190 || e.code === 10 || e.code === 200))
-          throw e;
+        // Only "no video yet" and passing problems are worth another try.
+        if (e instanceof FacebookSignInRequiredError) throw e;
+        if (e instanceof FacebookError && (e.code === 10 || e.code === 200)) throw e;
         lastError = e;
       }
     }
     await sleep(intervalMs);
   }
-  if (lastError && !published) throw lastError;
+  if (lastError && !published) {
+    throw new Error(t('Facebook is not receiving the video yet. Check the connection.'));
+  }
   return 'timeout';
+}
+
+/**
+ * A private preview before kick-off: Facebook puts the event on air by itself at its start time, so
+ * only watch for that. Lost connections are ignored; an expired sign-in is reported.
+ */
+export async function waitForFacebookStart(
+  api: FacebookApi,
+  liveVideoId: string,
+  token: string | undefined,
+  opts: Pick<WaitOpts, 'intervalMs' | 'sleep' | 'cancelled'> = {},
+): Promise<'live' | 'cancelled'> {
+  const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  for (;;) {
+    if (opts.cancelled?.()) return 'cancelled';
+    try {
+      const { status } = await api.getLiveVideo(liveVideoId, token);
+      if (status === 'LIVE') return 'live';
+      if (isOver(status)) return 'cancelled';
+    } catch (e) {
+      if (e instanceof FacebookSignInRequiredError) throw e;
+    }
+    await sleep(opts.intervalMs ?? 10_000);
+  }
 }
 
 /** Ends the live video if it went live (the video stays on the profile/Page); otherwise leaves it. */

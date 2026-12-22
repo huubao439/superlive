@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { Group, Page, Row, ScreenHeader, kitStyles } from '../components/kit';
 import { signOutFacebook } from '../facebook/controller';
+import { loadFacebookToken, type FacebookToken } from '../facebook/tokens';
 import { confirm } from '../lib/confirm';
-import { GlassSheet } from '../features/platforms/components';
+import { formatShort, GlassSheet } from '../features/platforms/components';
 import { deviceLang, useT } from '../i18n';
 import { useAppStore, type LanguageChoice } from '../store/appStore';
 import { useDestinationStore } from '../store/destinationStore';
@@ -28,6 +29,13 @@ export default function SettingsScreen() {
   const keys = useDestinationStore((s) => s.destinations.length);
   const yt = useYouTubeStore((s) => s.account);
   const fb = useFacebookStore((s) => s.account);
+  const [fbToken, setFbToken] = useState<FacebookToken | null>(null);
+  const [openedAt] = useState(Date.now);
+  useFocusEffect(
+    useCallback(() => {
+      void loadFacebookToken().then(setFbToken);
+    }, []),
+  );
   const greeting = useEngineStore((s) => s.greeting);
   const greetingError = useEngineStore((s) => s.greetingError);
   const status = useEngineStore((s) => s.status);
@@ -117,7 +125,16 @@ export default function SettingsScreen() {
             <Row
               icon="logo-facebook"
               label={t('Facebook')}
-              sub={fb ? fb.name : t('Not signed in')}
+              sub={
+                !fb
+                  ? t('Not signed in')
+                  : fbToken && fbToken.expiresAt > openedAt
+                    ? t('{name} · sign-in lasts until {time}', {
+                        name: fb.name,
+                        time: formatShort(fbToken.expiresAt),
+                      })
+                    : t('{name} · sign-in expired', { name: fb.name })
+              }
               divider
               right={fb ? <Text style={{ color: colors.link }}>{t('Sign out')}</Text> : chevron}
               onPress={() =>

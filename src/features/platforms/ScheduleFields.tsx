@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { RedSwitch } from '../../components/kit';
 import { Button } from '../../components/ui';
 import { useT } from '../../i18n';
+import { fromVnWall, toVnWall } from '../../lib/vnTime';
 import { colors, radius, spacing } from '../../theme';
 import { DateWheelSheet, TimeWheelSheet } from './WheelPicker';
 
@@ -26,7 +27,13 @@ export function ScheduleFields({
   value,
   onChange,
   error,
+  always,
+  vietnam,
 }: {
+  /** No switch: a time is needed (null shows "Choose"). */
+  always?: boolean;
+  /** Show and pick Vietnam time whatever the phone's time zone is. */
+  vietnam?: boolean;
   /** Epoch ms, or null for "start now". */
   value: number | null;
   onChange: (v: number | null) => void;
@@ -40,6 +47,8 @@ export function ScheduleFields({
     return d.getTime();
   });
   const when = value ?? fallback;
+  const toWall = vietnam ? toVnWall : (ms: number) => ms;
+  const fromWall = vietnam ? fromVnWall : (ms: number) => ms;
   const [open, setOpen] = useState<'date' | 'time' | null>(null);
   const quick = (ms: number) => {
     const d = new Date(ms);
@@ -48,16 +57,18 @@ export function ScheduleFields({
   };
   return (
     <View style={styles.group}>
-      <View style={styles.row}>
-        <Text style={styles.label}>{t('Schedule')}</Text>
-        <RedSwitch
-          value={value !== null}
-          onChange={(on) => onChange(on ? when : null)}
-          testID="event-schedule"
-          label={t('Schedule')}
-        />
-      </View>
-      {value !== null ? (
+      {always ? null : (
+        <View style={styles.row}>
+          <Text style={styles.label}>{t('Schedule')}</Text>
+          <RedSwitch
+            value={value !== null}
+            onChange={(on) => onChange(on ? when : null)}
+            testID="event-schedule"
+            label={t('Schedule')}
+          />
+        </View>
+      )}
+      {value !== null || always ? (
         <>
           <Pressable
             style={[styles.row, styles.divider]}
@@ -67,7 +78,9 @@ export function ScheduleFields({
           >
             <Text style={styles.label}>{t('Date')}</Text>
             <View style={styles.pick}>
-              <Text style={styles.pickText}>{showDate(value)}</Text>
+              <Text style={styles.pickText}>
+                {value === null ? t('Choose') : showDate(toWall(value))}
+              </Text>
               <Ionicons name="calendar-outline" size={18} color={colors.textMuted} />
             </View>
           </Pressable>
@@ -79,7 +92,9 @@ export function ScheduleFields({
           >
             <Text style={styles.label}>{t('Time')}</Text>
             <View style={styles.pick}>
-              <Text style={styles.pickText}>{showTime(value)}</Text>
+              <Text style={styles.pickText}>
+                {value === null ? t('Choose') : showTime(toWall(value))}
+              </Text>
               <Ionicons name="time-outline" size={18} color={colors.textMuted} />
             </View>
           </Pressable>
@@ -105,20 +120,20 @@ export function ScheduleFields({
       ) : null}
       {open === 'date' ? (
         <DateWheelSheet
-          value={when}
+          value={toWall(when)}
           onCancel={() => setOpen(null)}
           onSet={(v) => {
-            onChange(v);
+            onChange(fromWall(v));
             setOpen(null);
           }}
         />
       ) : null}
       {open === 'time' ? (
         <TimeWheelSheet
-          value={when}
+          value={toWall(when)}
           onCancel={() => setOpen(null)}
           onSet={(v) => {
-            onChange(v);
+            onChange(fromWall(v));
             setOpen(null);
           }}
         />

@@ -43,9 +43,19 @@ export function useFacebookSignIn() {
       const result = await promptAsync();
       if (result.type === 'cancel' || result.type === 'dismiss') return;
       if (result.type !== 'success') {
-        const why =
-          result.type === 'error' ? (result.error?.message ?? t('unknown error')) : result.type;
-        throw new Error(t('Facebook sign-in failed: {why}', { why }));
+        console.log(
+          'Facebook sign-in failed',
+          result.type,
+          'params' in result ? result.params.error : '',
+        );
+        const denied = 'params' in result && result.params.error === 'access_denied';
+        throw new Error(
+          denied
+            ? t('You did not allow SuperLive to use Facebook. Sign in again and allow everything.')
+            : t(
+                'Facebook sign-in failed. While the Meta app is in development mode, only people with a role on the app can sign in.',
+              ),
+        );
       }
       const accessToken = result.params.access_token;
       if (!accessToken) throw new Error(t('Facebook sign-in returned no access token.'));

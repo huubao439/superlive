@@ -21,7 +21,7 @@ module.exports = ({ config }) => {
   }
 
   const facebookAppId = (
-    process.env.EXPO_PUBLIC_FACEBOOK_APP_ID ||
+    process.env.EXPO_PUBLIC_FB_APP_ID ||
     config.extra?.facebook?.appId ||
     ''
   ).trim();

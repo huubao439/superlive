@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
 import type { FacebookPrivacy, FacebookTarget, FacebookUser } from '../facebook/api';
+import type { MatchDetails } from '../facebook/match';
 import { persistStorage } from '../lib/storage';
 
 /** The live video of the stream in progress. No stream key here: that stays in memory. */
@@ -10,8 +11,13 @@ export type CurrentFacebookLive = {
   target: FacebookTarget;
   title: string;
   permalinkUrl?: string;
-  /** starting: waiting for Facebook to go live; live; waiting: not live after the timeout. */
-  phase: 'starting' | 'live' | 'waiting' | 'ending';
+  /** now: publish as soon as video arrives; wait: Facebook does it at the start time. */
+  mode?: 'now' | 'wait';
+  /**
+   * starting: waiting for Facebook to go live; preview: private until kick-off; live; waiting: not
+   * live after the timeout.
+   */
+  phase: 'starting' | 'preview' | 'live' | 'waiting' | 'ending';
   message?: string;
 };
 
@@ -24,7 +30,15 @@ export type LastFacebookLive = {
 };
 
 /** What we know of a scheduled live video that Facebook's list does not tell. */
-export type FacebookEventInfo = { eventId?: string; startsAt: number };
+export type FacebookEventInfo = {
+  /** The Page it is on. */
+  targetId?: string;
+  startsAt: number;
+  eventId?: string;
+  permalinkUrl?: string;
+  coverUrl?: string;
+  match?: MatchDetails;
+};
 
 const KEEP_MS = 14 * 24 * 60 * 60_000;
 
@@ -38,6 +52,8 @@ type FacebookState = {
   /** Profile or Page that events are listed for and posted to. */
   target: FacebookTarget | null;
   privacy: FacebookPrivacy;
+  /** Permissions turned down at sign-in (not saved). */
+  declined: string[];
   current: CurrentFacebookLive | null;
   last: LastFacebookLive | null;
   setAccount: (account: FacebookUser | null) => void;
@@ -66,6 +82,7 @@ export const useFacebookStore = create<FacebookState>()(
         set((s) => ({
           events: Object.fromEntries(Object.entries(s.events).filter(([k]) => k !== id)),
         })),
+      declined: [],
       account: null,
       target: null,
       privacy: 'EVERYONE',

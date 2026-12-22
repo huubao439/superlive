@@ -3,9 +3,79 @@
  * {name} placeholders must match the English. The coverage test lists missing and unused keys.
  */
 export const vi: Record<string, string> = {
+  'Cancel this match?': 'Hủy trận này?',
+  '"{title}" is cancelled on Facebook. This can’t be undone.':
+    '"{title}" sẽ bị hủy trên Facebook. Không thể hoàn tác.',
+  'Cancel match': 'Hủy trận',
+  'Schedule match': 'Lên lịch trận đấu',
+  'You did not allow everything SuperLive needs ({permissions}). Sign out, sign in again and allow it.':
+    'Bạn chưa cho phép đủ quyền SuperLive cần ({permissions}). Hãy đăng xuất, đăng nhập lại và cho phép.',
+  'Time on Facebook': 'Xem giờ trên Facebook',
+  'Kick-off time: see Facebook (it doesn’t tell the app)':
+    'Giờ bóng lăn: xem trên Facebook (Facebook không báo cho app)',
+  'Saved, but without the cover photo: {reason}': 'Đã lưu nhưng không có ảnh bìa: {reason}',
+  'Event link': 'Link sự kiện',
+  'Live video link': 'Link video trực tiếp',
+  'Facebook gave no event link. Open this one from another account first: it may only work once the match is live.':
+    'Facebook không trả về link sự kiện. Hãy thử mở link này bằng tài khoản khác trước: có thể nó chỉ mở được khi trận đã phát.',
+  'Message for Zalo': 'Tin nhắn cho Zalo',
+  'Edit match': 'Sửa trận',
+  'Sign in and choose a Page first.': 'Hãy đăng nhập và chọn một Trang trước.',
+  'Fill in both teams and the title.': 'Hãy điền tên hai đội và tiêu đề.',
+  'Choose the kick-off date and time.': 'Hãy chọn ngày giờ bóng lăn.',
+  'Facebook lets apps schedule at most 7 days ahead. For a later match, create the event in Facebook Live Producer: it then shows in the list here.':
+    'Facebook chỉ cho ứng dụng lên lịch trước tối đa 7 ngày. Với trận xa hơn, hãy tạo sự kiện trong Facebook Live Producer: nó sẽ hiện trong danh sách ở đây.',
+  'Save changes': 'Lưu thay đổi',
+  Round: 'Vòng đấu',
+  'Stadium / pitch': 'Sân',
+  'Kick-off (Vietnam time)': 'Giờ bóng lăn (giờ Việt Nam)',
+  'New cover photo': 'Ảnh bìa mới',
+  'This is a private preview. The match stays scheduled on Facebook.':
+    'Đây là bản xem trước riêng tư. Trận vẫn giữ lịch trên Facebook.',
+  'Stop stream?': 'Dừng phát?',
+  'Sign in': 'Đăng nhập',
+  '{name} · sign-in lasts until {time}': '{name} · đăng nhập còn hạn đến {time}',
+  '{name} · sign-in expired': '{name} · đăng nhập đã hết hạn',
+  Copied: 'Đã chép',
+  Copy: 'Sao chép',
+  'SuperLive is missing a Facebook permission. Sign out, sign in again and allow everything it asks for. While the Meta app is in development mode, only people with a role on the app can use it.':
+    'SuperLive thiếu quyền trên Facebook. Hãy đăng xuất, đăng nhập lại và cho phép mọi quyền. Khi ứng dụng Meta còn ở chế độ phát triển, chỉ người có vai trò trong ứng dụng mới dùng được.',
+  'Facebook did not accept the kick-off time. It must be in the future and at most 7 days ahead.':
+    'Facebook không nhận giờ bóng lăn này. Giờ phải ở tương lai và không quá 7 ngày.',
+  'Facebook did not accept the cover photo.': 'Facebook không nhận ảnh bìa.',
+  'Facebook has temporarily blocked this action. Try again later.':
+    'Facebook tạm chặn thao tác này. Hãy thử lại sau.',
+  'Facebook has a temporary problem. Try again in a minute.':
+    'Facebook đang gặp sự cố tạm thời. Hãy thử lại sau một phút.',
+  'Facebook could not do this (error {code}). Try again.':
+    'Facebook không thực hiện được (lỗi {code}). Hãy thử lại.',
+  'Can’t reach Facebook. Check the internet connection and try again.':
+    'Không kết nối được Facebook. Hãy kiểm tra mạng rồi thử lại.',
+  'Please sign in to Facebook again.': 'Vui lòng đăng nhập Facebook lại.',
+  'This Facebook live has ended or was cancelled. Choose or create another.':
+    'Buổi live Facebook này đã kết thúc hoặc bị hủy. Hãy chọn hoặc tạo buổi khác.',
+  'This live was ended or cancelled on Facebook.':
+    'Buổi live này đã bị kết thúc hoặc hủy trên Facebook.',
+  'Facebook is not receiving the video yet. Check the connection.':
+    'Facebook chưa nhận được hình. Hãy kiểm tra kết nối.',
+  'You did not allow SuperLive to use Facebook. Sign in again and allow everything.':
+    'Bạn chưa cho phép SuperLive dùng Facebook. Hãy đăng nhập lại và cho phép mọi quyền.',
+  'Facebook sign-in failed. While the Meta app is in development mode, only people with a role on the app can sign in.':
+    'Đăng nhập Facebook không thành công. Khi ứng dụng Meta còn ở chế độ phát triển, chỉ người có vai trò trong ứng dụng mới đăng nhập được.',
+  'Private preview': 'Xem trước riêng tư',
+  'Start now': 'Phát ngay',
+  'Everyone can watch as soon as Facebook has the video.':
+    'Mọi người xem được ngay khi Facebook nhận được hình.',
+  'Wait for kick-off': 'Chờ giờ bóng lăn',
+  'Private preview: nobody sees it. Facebook puts it on air by itself at {time} if the stream is running.':
+    'Xem trước riêng tư: chưa ai thấy. Facebook tự phát công khai lúc {time} nếu app đang truyền hình.',
+  'Private preview: nobody sees it. Facebook puts it on air by itself at the event’s start time if the stream is running.':
+    'Xem trước riêng tư: chưa ai thấy. Facebook tự phát công khai đúng giờ của sự kiện nếu app đang truyền hình.',
+  'On air: everyone can watch.': 'Đang phát: mọi người xem được.',
+  'Private preview. On air at {time}.': 'Xem trước riêng tư. Phát công khai lúc {time}.',
+  'Private preview until the event’s start time.': 'Xem trước riêng tư cho đến giờ của sự kiện.',
+  Choose: 'Chọn',
   'Event cover photo': 'Ảnh bìa sự kiện',
-  'Live created, but without the cover photo: {reason}':
-    'Đã tạo buổi live nhưng không có ảnh bìa: {reason}',
   'Facebook did not return a link for the picture.': 'Facebook không trả về đường dẫn của ảnh.',
   'Remove team logo': 'Xoá logo đội',
   'My Teams': 'Đội của tôi',
@@ -181,7 +251,6 @@ export const vi: Record<string, string> = {
   'End stream': 'Dừng phát',
   'End the {platform} broadcast?': 'Kết thúc buổi phát {platform}?',
   'End the broadcast?': 'Kết thúc buổi phát?',
-  'End the stream?': 'Dừng phát?',
   'Ending…': 'Đang kết thúc…',
   'Engine:': 'Engine:',
   'Enter a web address, e.g. https://example.com/widget':
@@ -194,14 +263,10 @@ export const vi: Record<string, string> = {
   Facebook: 'Facebook',
   'Facebook · Page: {name}': 'Facebook · Trang: {name}',
   'Facebook · profile: {name}': 'Facebook · trang cá nhân: {name}',
-  'Facebook allows scheduling up to 7 days ahead.':
-    'Facebook cho phép lên lịch trước tối đa 7 ngày.',
   'Facebook API limit reached. Wait a few minutes and try again.':
     'Đã chạm giới hạn API của Facebook. Đợi vài phút rồi thử lại.',
   'Facebook did not return a stream address for this live video.':
     'Facebook không trả về địa chỉ phát cho video live này.',
-  'Facebook error {code}: {apiMessage}': 'Lỗi Facebook {code}: {apiMessage}',
-  'Facebook error: {apiMessage}': 'Lỗi Facebook: {apiMessage}',
   "Facebook hasn't published the live video yet. The video is being sent; check it on Facebook.":
     'Facebook chưa đăng video live. Hình ảnh vẫn đang được gửi; hãy kiểm tra trên Facebook.',
   'Facebook live video': 'Video live Facebook',
@@ -213,7 +278,6 @@ export const vi: Record<string, string> = {
   'Facebook Page': 'Trang Facebook',
   'Facebook requires RTMPS. Copy the key from Facebook Live Producer.':
     'Facebook yêu cầu RTMPS. Sao chép key từ Facebook Live Producer.',
-  'Facebook sign-in failed: {why}': 'Đăng nhập Facebook thất bại: {why}',
   "Facebook sign-in isn't set up in this build (README §10). You can still stream with a key from Live Producer. Redirect URI: {redirectUri}":
     'Bản này chưa cài đặt đăng nhập Facebook (README §10). Bạn vẫn có thể phát bằng key từ Live Producer. Redirect URI: {redirectUri}',
   'Facebook sign-in returned no access token.': 'Đăng nhập Facebook không trả về access token.',
@@ -481,8 +545,6 @@ export const vi: Record<string, string> = {
   Subtitle: 'Phụ đề',
   'Super quality': 'Chất lượng siêu cao',
   SuperLive: 'SuperLive',
-  'SuperLive is missing a Facebook permission ({apiMessage}). Sign out, sign in again and allow everything it asks for. While the Meta app is in development mode, only people with a role on the app can grant these permissions.':
-    'SuperLive thiếu một quyền Facebook ({apiMessage}). Hãy đăng xuất, đăng nhập lại và cho phép mọi quyền được hỏi. Khi ứng dụng Meta còn ở chế độ phát triển, chỉ người có vai trò trong ứng dụng mới cấp được các quyền này.',
   'SuperLive is missing permission to manage your YouTube channel. Sign out and sign in again, and allow YouTube access.':
     'SuperLive chưa có quyền quản lý kênh YouTube của bạn. Hãy đăng xuất, đăng nhập lại và cho phép truy cập YouTube.',
   'SuperLive needs the camera and microphone to stream your match. Your phone asks once.':
@@ -584,8 +646,6 @@ export const vi: Record<string, string> = {
   'You no longer manage the Page "{name}". Pick another target.':
     'Bạn không còn quản lý Trang "{name}". Hãy chọn nơi phát khác.',
   'Your current FPS setting is {fps} FPS': 'FPS hiện tại của bạn là {fps} FPS',
-  'Your Facebook sign-in has expired. Sign in again.':
-    'Phiên đăng nhập Facebook đã hết hạn. Hãy đăng nhập lại.',
   'Your Google sign-in has expired. Sign in again.':
     'Phiên đăng nhập Google đã hết hạn. Hãy đăng nhập lại.',
   'Your live was cut short': 'Buổi live bị gián đoạn',

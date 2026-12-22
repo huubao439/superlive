@@ -2,13 +2,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { safePickImage } from '../../components/ImageRow';
 import { ErrorNote, Page, RedButton, ScreenHeader, kitStyles } from '../../components/kit';
 import type { FacebookPrivacy } from '../../facebook/api';
-import { createFacebookEvent } from '../../facebook/controller';
-import { Avatar, ChipsRow, SwitchGroup } from '../../features/platforms/components';
-import { ScheduleFields } from '../../features/platforms/ScheduleFields';
-import { EventTextFields, ThumbPicker } from '../../features/platforms/EventFields';
+import { Avatar, ChipsRow } from '../../features/platforms/components';
+import { EventTextFields } from '../../features/platforms/EventFields';
 import { useFacebookStore } from '../../store/facebookStore';
 import { useLiveTargetStore } from '../../store/liveTargetStore';
 import { useMatchStore } from '../../store/matchStore';
@@ -22,9 +19,10 @@ const PRIVACY: { value: FacebookPrivacy; label: string }[] = [
   { value: 'SELF', label: mark('Only me') },
 ];
 
-const SEVEN_DAYS = 7 * 24 * 60 * 60_000;
-
-/** New Facebook live video on the chosen profile or Page (scheduling up to 7 days ahead). */
+/**
+ * A Facebook live without a scheduled match. The live video itself is made at GO LIVE, so nothing
+ * is left behind on Facebook if you change your mind.
+ */
 export default function CreateFacebookEventScreen() {
   const t = useT();
   const setup = useMatchStore((s) => s.setup);
@@ -33,12 +31,7 @@ export default function CreateFacebookEventScreen() {
   const setPrivacy = useFacebookStore((s) => s.setPrivacy);
   const [title, setTitle] = useState(() => defaultBroadcastTitle(setup.home.name, setup.away.name));
   const [description, setDescription] = useState('');
-  const [scheduledAt, setScheduledAt] = useState<number | null>(null);
-  const [useCover, setUseCover] = useState(false);
-  const [cover, setCover] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [scheduleError, setScheduleError] = useState<string | undefined>();
 
   if (!target) {
     return (
@@ -48,72 +41,29 @@ export default function CreateFacebookEventScreen() {
     );
   }
 
-  // Only a Page's scheduled live has an event with a cover.
-  const canCover = target.kind === 'page' && scheduledAt !== null;
-  const pickCover = () =>
-    void safePickImage({ maxSize: 1920, format: 'jpeg' }).then((img) => img && setCover(img.uri));
-
-  const onCreate = async () => {
-    setError(null);
-    setScheduleError(undefined);
+  const onCreate = () => {
     if (!title.trim()) {
       setError(t('Give the live video a title.'));
       return;
     }
-    if (scheduledAt !== null) {
-      // Facebook wants at least ~10 minutes' notice and at most 7 days.
-      if (scheduledAt < Date.now() + 10 * 60_000) {
-        setScheduleError(t('Pick a time at least 10 minutes from now.'));
-        return;
-      }
-      if (scheduledAt > Date.now() + SEVEN_DAYS) {
-        setScheduleError(t('Facebook allows scheduling up to 7 days ahead.'));
-        return;
-      }
-    }
-    setBusy(true);
-    try {
-      const video = await createFacebookEvent(target, {
+    useLiveTargetStore.getState().setTarget({
+      kind: 'facebook',
+      liveVideoId: '',
+      title: title.trim(),
+      target,
+      now: {
         title: title.trim(),
         description: description.trim(),
         privacy: target.kind === 'profile' ? privacy : undefined,
-        scheduledAt: scheduledAt ?? undefined,
-        coverUri: canCover && useCover && cover ? cover : undefined,
-      });
-      if (video.coverError) {
-        setError(
-          t('Live created, but without the cover photo: {reason}', { reason: video.coverError }),
-        );
-        // Stay long enough to read it (busy, so it isn't created twice).
-        await new Promise((r) => setTimeout(r, 3500));
-      }
-      // Straight on to setup with the new live video (Back returns to the list).
-      useLiveTargetStore.getState().setTarget({
-        kind: 'facebook',
-        liveVideoId: video.id,
-        title: video.title,
-        target,
-        plannedStartTime: video.plannedStartTime,
-      });
-      router.replace('/setup');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
+      },
+    });
+    router.replace('/setup');
   };
 
   return (
     <Page
       header={<ScreenHeader title={t('Create Live')} centered />}
-      footer={
-        <RedButton
-          label={t('Create Live')}
-          busy={busy}
-          onPress={() => void onCreate()}
-          testID="event-create"
-        />
-      }
+      footer={<RedButton label={t('Create Live')} onPress={onCreate} testID="event-create" />}
     >
       <View style={styles.postTo}>
         <Avatar uri={target.pictureUrl} name={target.name} size={40} />
@@ -139,20 +89,6 @@ export default function CreateFacebookEventScreen() {
           onChange={setPrivacy}
           testIDPrefix="event-privacy"
         />
-      ) : null}
-      <ScheduleFields value={scheduledAt} onChange={setScheduledAt} error={scheduleError} />
-      {canCover ? (
-        <SwitchGroup
-          label={t('Event cover photo')}
-          value={useCover}
-          onChange={(on) => {
-            setUseCover(on);
-            if (on && !cover) pickCover();
-          }}
-          testID="event-cover"
-        >
-          <ThumbPicker uri={cover} onPress={pickCover} />
-        </SwitchGroup>
       ) : null}
       {error ? <ErrorNote text={error} testID="event-error" /> : null}
     </Page>

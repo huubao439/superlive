@@ -1,3 +1,4 @@
+import { eventUrl } from '../facebook/match';
 import { useFacebookStore } from '../store/facebookStore';
 import type { LiveTarget } from '../store/liveTargetStore';
 
@@ -15,5 +16,5 @@ export function useWatchLink(target: LiveTarget | null): string | null {
   if (target?.kind !== 'facebook') return null;
   const live = fb?.liveVideoId === target.liveVideoId && fb.phase === 'live';
   if (live && fb.permalinkUrl) return fb.permalinkUrl;
-  return eventId ? `https://www.facebook.com/events/${eventId}` : null;
+  return eventId ? eventUrl(eventId) : null;
 }
