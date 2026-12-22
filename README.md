@@ -257,7 +257,8 @@ With Facebook signed in, you pick your profile or one of your Pages, create a li
 **Good to know:**
 
 - While the Meta app is in **development mode**, only accounts with a role on it (admin, developer, tester) can sign in. Others need App Review and a published app.
-- Facebook only lets a **profile** go live if the account is at least 60 days old and the profile has at least 100 followers. Pages work without that. The app explains these errors plainly.
+- Facebook only allows live video from accounts at least 60 days old, on a profile or Page with at least 100 followers. The app explains these errors plainly.
+- **Announce a match early:** on a Page, turn on **Schedule** in Create Live (10 minutes to 7 days ahead) and add an **Event cover photo**. If Facebook returns an event for it, the setup and live screens have a Share button with the event link before the match. If Facebook refuses the picture, the live is created without it. Facebook can put a scheduled live on air by itself at the planned time if it is already receiving video.
 - The sign-in token lasts about 1–2 hours (no app secret means no long-lived token), so sign in again before each match. Page tokens are never saved.
 - Facebook starts showing the video a few seconds after the stream arrives; the Live screen shows "Starting…" until then.
 

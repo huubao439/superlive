@@ -2,12 +2,13 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { safePickImage } from '../../components/ImageRow';
 import { ErrorNote, Page, RedButton, ScreenHeader, kitStyles } from '../../components/kit';
 import type { FacebookPrivacy } from '../../facebook/api';
 import { createFacebookEvent } from '../../facebook/controller';
-import { Avatar, ChipsRow } from '../../features/platforms/components';
+import { Avatar, ChipsRow, SwitchGroup } from '../../features/platforms/components';
 import { ScheduleFields } from '../../features/platforms/ScheduleFields';
-import { EventTextFields } from '../../features/platforms/EventFields';
+import { EventTextFields, ThumbPicker } from '../../features/platforms/EventFields';
 import { useFacebookStore } from '../../store/facebookStore';
 import { useLiveTargetStore } from '../../store/liveTargetStore';
 import { useMatchStore } from '../../store/matchStore';
@@ -33,6 +34,8 @@ export default function CreateFacebookEventScreen() {
   const [title, setTitle] = useState(() => defaultBroadcastTitle(setup.home.name, setup.away.name));
   const [description, setDescription] = useState('');
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
+  const [useCover, setUseCover] = useState(false);
+  const [cover, setCover] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scheduleError, setScheduleError] = useState<string | undefined>();
@@ -44,6 +47,11 @@ export default function CreateFacebookEventScreen() {
       </Page>
     );
   }
+
+  // Only a Page's scheduled live has an event with a cover.
+  const canCover = target.kind === 'page' && scheduledAt !== null;
+  const pickCover = () =>
+    void safePickImage({ maxSize: 1920, format: 'jpeg' }).then((img) => img && setCover(img.uri));
 
   const onCreate = async () => {
     setError(null);
@@ -70,7 +78,15 @@ export default function CreateFacebookEventScreen() {
         description: description.trim(),
         privacy: target.kind === 'profile' ? privacy : undefined,
         scheduledAt: scheduledAt ?? undefined,
+        coverUri: canCover && useCover && cover ? cover : undefined,
       });
+      if (video.coverError) {
+        setError(
+          t('Live created, but without the cover photo: {reason}', { reason: video.coverError }),
+        );
+        // Stay long enough to read it (busy, so it isn't created twice).
+        await new Promise((r) => setTimeout(r, 3500));
+      }
       // Straight on to setup with the new live video (Back returns to the list).
       useLiveTargetStore.getState().setTarget({
         kind: 'facebook',
@@ -125,6 +141,19 @@ export default function CreateFacebookEventScreen() {
         />
       ) : null}
       <ScheduleFields value={scheduledAt} onChange={setScheduledAt} error={scheduleError} />
+      {canCover ? (
+        <SwitchGroup
+          label={t('Event cover photo')}
+          value={useCover}
+          onChange={(on) => {
+            setUseCover(on);
+            if (on && !cover) pickCover();
+          }}
+          testID="event-cover"
+        >
+          <ThumbPicker uri={cover} onPress={pickCover} />
+        </SwitchGroup>
+      ) : null}
       {error ? <ErrorNote text={error} testID="event-error" /> : null}
     </Page>
   );

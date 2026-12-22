@@ -41,6 +41,8 @@ export type FacebookLiveVideo = {
   /** Epoch ms of the planned start (scheduled videos). */
   plannedStartTime?: number;
   creationTime?: number;
+  /** The public Facebook event made for a scheduled live video (only known when creating it). */
+  eventId?: string;
 };
 
 export class FacebookError extends Error {
@@ -66,7 +68,7 @@ export function friendlyFacebookError(
   }
   if (subcode === 1363144) {
     return t(
-      'Facebook needs a profile to have at least 100 followers before it can go live. Stream to a Page instead.',
+      'Facebook needs the profile or Page to have at least 100 followers before it can go live.',
     );
   }
   if (code === 190) return t('Your Facebook sign-in has expired. Sign in again.');
@@ -105,6 +107,7 @@ type RawLiveVideo = {
   permalink_url?: string;
   planned_start_time?: string | number;
   creation_time?: string;
+  event_id?: string;
 };
 
 function toLiveVideo(v: RawLiveVideo): FacebookLiveVideo {
@@ -121,6 +124,7 @@ function toLiveVideo(v: RawLiveVideo): FacebookLiveVideo {
       : undefined,
     plannedStartTime: toMs(v.planned_start_time),
     creationTime: toMs(v.creation_time),
+    eventId: v.event_id,
   };
 }
 
@@ -136,17 +140,26 @@ export function createFacebookApi(
     path: string,
     params: Params,
     token?: string,
+    file?: Blob,
   ) {
     const access_token = token ?? (await getUserToken());
     const all = { ...params, access_token };
     const url = method === 'GET' ? `${GRAPH_BASE}/${path}?${encode(all)}` : `${GRAPH_BASE}/${path}`;
+    let body: string | FormData | undefined;
+    if (file) {
+      body = new FormData();
+      for (const [k, v] of Object.entries(all)) if (v !== undefined) body.append(k, v);
+      body.append('source', file);
+    } else if (method !== 'GET') body = encode(all);
     const res = await fetchImpl(url, {
       method,
       headers: {
         Accept: 'application/json',
-        ...(method !== 'GET' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+        ...(typeof body === 'string'
+          ? { 'Content-Type': 'application/x-www-form-urlencoded' }
+          : {}),
       },
-      body: method !== 'GET' ? encode(all) : undefined,
+      body,
     });
     const text = await res.text();
     const json = (text ? JSON.parse(text) : {}) as {
@@ -252,9 +265,12 @@ export function createFacebookApi(
         description?: string;
         privacy?: FacebookPrivacy;
         scheduledAt?: number;
+        /** Web address of the event's cover photo (scheduled videos). */
+        coverUrl?: string;
       },
       token?: string,
     ): Promise<FacebookLiveVideo> {
+      const start = opts.scheduledAt ? Math.floor(opts.scheduledAt / 1000) : undefined;
       const r = await request<RawLiveVideo>(
         'POST',
         `${target.id}/live_videos`,
@@ -262,7 +278,12 @@ export function createFacebookApi(
           title: opts.title.slice(0, 254),
           description: opts.description || undefined,
           status: opts.scheduledAt ? 'SCHEDULED_UNPUBLISHED' : 'UNPUBLISHED',
-          event_params: opts.scheduledAt ? String(Math.floor(opts.scheduledAt / 1000)) : undefined,
+          event_params:
+            start === undefined
+              ? undefined
+              : opts.coverUrl
+                ? JSON.stringify({ start_time: start, cover: opts.coverUrl })
+                : String(start),
           privacy:
             target.kind === 'profile' && opts.privacy
               ? JSON.stringify({ value: opts.privacy })
@@ -278,6 +299,29 @@ export function createFacebookApi(
         status: opts.scheduledAt ? 'SCHEDULED_UNPUBLISHED' : 'UNPUBLISHED',
         plannedStartTime: opts.scheduledAt,
       };
+    },
+
+    /**
+     * Puts a picture on Facebook without posting it (temporary: removed after about a day) and
+     * returns its web address, which is what an event cover needs.
+     */
+    async uploadPicture(pageId: string, file: Blob, token: string): Promise<string> {
+      const photo = await request<{ id: string }>(
+        'POST',
+        `${pageId}/photos`,
+        { published: 'false', temporary: 'true' },
+        token,
+        file,
+      );
+      const r = await request<{ images?: { source?: string }[] }>(
+        'GET',
+        photo.id,
+        { fields: 'images' },
+        token,
+      );
+      const url = r.images?.[0]?.source;
+      if (!url) throw new Error(t('Facebook did not return a link for the picture.'));
+      return url;
     },
 
     /** People watching a live video now; null when Facebook doesn't say. */

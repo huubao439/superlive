@@ -23,7 +23,16 @@ export type LastFacebookLive = {
   endedAt: number;
 };
 
+/** What we know of a scheduled live video that Facebook's list does not tell. */
+export type FacebookEventInfo = { eventId?: string; startsAt: number };
+
+const KEEP_MS = 14 * 24 * 60 * 60_000;
+
 type FacebookState = {
+  /** Scheduled live videos made in the app, by live video id. */
+  events: Record<string, FacebookEventInfo>;
+  rememberEvent: (liveVideoId: string, info: FacebookEventInfo) => void;
+  forgetEvent: (liveVideoId: string) => void;
   /** Signed-in user; the token itself is in secure storage. */
   account: FacebookUser | null;
   /** Profile or Page that events are listed for and posted to. */
@@ -42,6 +51,21 @@ type FacebookState = {
 export const useFacebookStore = create<FacebookState>()(
   persist(
     (set) => ({
+      events: {},
+      rememberEvent: (id, info) =>
+        set((s) => ({
+          events: {
+            // Old ones are dropped, so the list stays short.
+            ...Object.fromEntries(
+              Object.entries(s.events).filter(([, e]) => e.startsAt > Date.now() - KEEP_MS),
+            ),
+            [id]: info,
+          },
+        })),
+      forgetEvent: (id) =>
+        set((s) => ({
+          events: Object.fromEntries(Object.entries(s.events).filter(([k]) => k !== id)),
+        })),
       account: null,
       target: null,
       privacy: 'EVERYONE',
@@ -60,6 +84,7 @@ export const useFacebookStore = create<FacebookState>()(
       version: 1,
       storage: persistStorage,
       partialize: (s) => ({
+        events: s.events,
         account: s.account,
         target: s.target,
         privacy: s.privacy,

@@ -3,6 +3,10 @@
  * {name} placeholders must match the English. The coverage test lists missing and unused keys.
  */
 export const vi: Record<string, string> = {
+  'Event cover photo': 'Ảnh bìa sự kiện',
+  'Live created, but without the cover photo: {reason}':
+    'Đã tạo buổi live nhưng không có ảnh bìa: {reason}',
+  'Facebook did not return a link for the picture.': 'Facebook không trả về đường dẫn của ảnh.',
   'Remove team logo': 'Xoá logo đội',
   'My Teams': 'Đội của tôi',
   'New team': 'Đội mới',
@@ -201,8 +205,8 @@ export const vi: Record<string, string> = {
   "Facebook hasn't published the live video yet. The video is being sent; check it on Facebook.":
     'Facebook chưa đăng video live. Hình ảnh vẫn đang được gửi; hãy kiểm tra trên Facebook.',
   'Facebook live video': 'Video live Facebook',
-  'Facebook needs a profile to have at least 100 followers before it can go live. Stream to a Page instead.':
-    'Facebook yêu cầu trang cá nhân có ít nhất 100 người theo dõi mới được live. Hãy phát lên một Trang.',
+  'Facebook needs the profile or Page to have at least 100 followers before it can go live.':
+    'Facebook yêu cầu trang cá nhân hoặc Trang có ít nhất 100 người theo dõi mới được phát trực tiếp.',
   'Facebook only accepts RTMPS (rtmps://)': 'Facebook chỉ nhận RTMPS (rtmps://)',
   'Facebook only allows live video from accounts that are at least 60 days old.':
     'Facebook chỉ cho live với tài khoản đã tạo ít nhất 60 ngày.',
@@ -238,8 +242,8 @@ export const vi: Record<string, string> = {
   'Go live and run the match': 'Lên sóng và điều khiển trận đấu',
   GOAL: 'GOAL',
   Goals: 'Số bàn',
-  'Going live on a profile needs an account at least 60 days old with 100 followers. Pages have no limit.':
-    'Live trên trang cá nhân cần tài khoản ít nhất 60 ngày tuổi và 100 người theo dõi. Trang thì không giới hạn.',
+  'Facebook only allows live video from accounts at least 60 days old, on a profile or Page with at least 100 followers.':
+    'Facebook chỉ cho phát trực tiếp từ tài khoản tạo ít nhất 60 ngày, trên trang cá nhân hoặc Trang có ít nhất 100 người theo dõi.',
   'Google sign-in expired (test-mode apps must sign in again every 7 days). Sign in again.':
     'Phiên đăng nhập Google đã hết hạn (ứng dụng ở chế độ thử nghiệm phải đăng nhập lại mỗi 7 ngày). Hãy đăng nhập lại.',
   'Google sign-in failed: {why}': 'Đăng nhập Google thất bại: {why}',

@@ -86,7 +86,7 @@ export default function FacebookScreen() {
           { redirectUri },
         )}
         note={t(
-          'Going live on a profile needs an account at least 60 days old with 100 followers. Pages have no limit.',
+          'Facebook only allows live video from accounts at least 60 days old, on a profile or Page with at least 100 followers.',
         )}
         error={signInError ?? error}
         testIDPrefix="fb"

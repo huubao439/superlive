@@ -30,7 +30,12 @@ export function fakeFacebook(
     const params = Object.fromEntries(
       method === 'GET'
         ? url.searchParams.entries()
-        : new URLSearchParams(String(init?.body ?? '')).entries(),
+        : init?.body instanceof FormData
+          ? [...(init.body as unknown as Iterable<[string, unknown]>)].map(([k, v]) => [
+              k,
+              typeof v === 'string' ? v : '<file>',
+            ])
+          : new URLSearchParams(String(init?.body ?? '')).entries(),
     );
     calls.push({ method, path, params });
 
@@ -72,9 +77,14 @@ export function fakeFacebook(
       });
       return json(200, {
         id,
+        ...(params.status === 'SCHEDULED_UNPUBLISHED' ? { event_id: `9${n}` } : {}),
         stream_url: `rtmp://live-api-s.facebook.com:80/rtmp/FB-${id}-0?s_bl=1`,
         secure_stream_url: `rtmps://live-api-s.facebook.com:443/rtmp/FB-${id}-0?s_bl=1`,
       });
+    }
+    if (method === 'POST' && path === 'P1/photos') return json(200, { id: 'photo1' });
+    if (method === 'GET' && path === 'photo1') {
+      return json(200, { images: [{ source: 'https://scontent.example/cover.jpg' }] });
     }
     const one = /^(v\d+)$/.exec(path);
     if (one) {

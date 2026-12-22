@@ -2,6 +2,7 @@ import { engine } from '../engine';
 import { useFacebookStore } from '../store/facebookStore';
 import {
   createFacebookApi,
+  FacebookError,
   splitStreamUrl,
   type FacebookLiveVideo,
   type FacebookPage,
@@ -11,6 +12,7 @@ import {
 import { endFacebookLive, ensureFacebookLive } from './session';
 import { clearFacebookToken, getFacebookToken } from './tokens';
 import { t } from '../i18n';
+import { uploadFile } from '../lib/uploadFile';
 
 /**
  * App-level Facebook operations: glue between the Graph API, the engine and the Facebook store.
@@ -64,6 +66,16 @@ async function tokenFor(target: FacebookTarget): Promise<string | undefined> {
 const created = new Map<string, Set<string>>();
 
 export async function listFacebookEvents(target: FacebookTarget): Promise<FacebookLiveVideo[]> {
+  const { events } = store();
+  // Facebook's list may leave out the planned time and never has the event: use what we kept.
+  return (await readList(target)).map((v) => ({
+    ...v,
+    plannedStartTime: v.plannedStartTime ?? events[v.id]?.startsAt,
+    eventId: v.eventId ?? events[v.id]?.eventId,
+  }));
+}
+
+async function readList(target: FacebookTarget): Promise<FacebookLiveVideo[]> {
   const token = await tokenFor(target);
   const list = await facebookApi.listLiveVideos(target.id, token);
   const ids = created.get(target.id);
@@ -84,19 +96,54 @@ export async function listFacebookEvents(target: FacebookTarget): Promise<Facebo
   return [...extra.filter((v): v is FacebookLiveVideo => v !== null).reverse(), ...list];
 }
 
+/**
+ * Creates the live video. A scheduled one on a Page can have a cover picture; if Facebook refuses
+ * the picture the event is still created and `coverError` says why.
+ */
 export async function createFacebookEvent(
   target: FacebookTarget,
-  opts: { title: string; description?: string; privacy?: FacebookPrivacy; scheduledAt?: number },
-): Promise<FacebookLiveVideo> {
-  const video = await facebookApi.createLiveVideo(target, opts, await tokenFor(target));
+  opts: {
+    title: string;
+    description?: string;
+    privacy?: FacebookPrivacy;
+    scheduledAt?: number;
+    coverUri?: string;
+  },
+): Promise<FacebookLiveVideo & { coverError?: string }> {
+  const { coverUri, ...details } = opts;
+  const token = await tokenFor(target);
+  let video: FacebookLiveVideo | null = null;
+  let coverError: string | undefined;
+  if (coverUri && opts.scheduledAt && token) {
+    let coverUrl: string | undefined;
+    try {
+      coverUrl = await facebookApi.uploadPicture(target.id, await uploadFile(coverUri), token);
+    } catch (e) {
+      coverError = e instanceof Error ? e.message : String(e);
+    }
+    if (coverUrl) {
+      try {
+        video = await facebookApi.createLiveVideo(target, { ...details, coverUrl }, token);
+      } catch (e) {
+        // Only when Facebook answered: after a lost connection the event may exist already.
+        if (!(e instanceof FacebookError)) throw e;
+        coverError = e.message;
+      }
+    }
+  }
+  video ??= await facebookApi.createLiveVideo(target, details, token);
+  if (opts.scheduledAt) {
+    store().rememberEvent(video.id, { eventId: video.eventId, startsAt: opts.scheduledAt });
+  }
   if (!created.has(target.id)) created.set(target.id, new Set());
   created.get(target.id)!.add(video.id);
-  return video;
+  return { ...video, coverError };
 }
 
 export async function deleteFacebookEvent(target: FacebookTarget, id: string): Promise<void> {
   await facebookApi.deleteLiveVideo(id, await tokenFor(target));
   created.get(target.id)?.delete(id);
+  store().forgetEvent(id);
 }
 
 /** Streams to a live video and publishes it once Facebook receives the video. */
