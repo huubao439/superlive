@@ -104,6 +104,17 @@ describe('Facebook events for scheduled lives', () => {
     },
   );
 
+  it('says plainly that Facebook no longer schedules for apps', async () => {
+    const path = 'POST P1/live_videos';
+    const message = '(#100) Invalid broadcast status, Scheduled Live has been deprecated';
+    const fb = use(fakeFacebook({ failOn: { path, code: 100, message } }));
+    await expect(
+      scheduleFacebookMatch(page, { title: 'Final', startsAt: at, match }),
+    ).rejects.toThrow('no longer lets apps create scheduled lives');
+    expect(fb.videos.size).toBe(0);
+    expect(useFacebookStore.getState().events).toEqual({});
+  });
+
   it('edits only what changed and cancels', async () => {
     const fb = use(fakeFacebook());
     const { id } = await scheduleFacebookMatch(page, { title: 'Final', startsAt: at, match });

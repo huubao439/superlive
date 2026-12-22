@@ -250,6 +250,7 @@ Sign in, pick your profile or a Page, then **Create Live** (go live now) or, on 
 
 **Matches:**
 
+- **Facebook currently refuses to let apps create scheduled lives** ("Scheduled Live has been deprecated", seen on a real Page on 2026-12-22, although Meta's guide still describes it). Create the event by hand in Live Producer. The points below apply only if Facebook accepts it.
 - Kick-off is Vietnam time, 10 minutes to 7 days ahead (Facebook's limit for apps). For later matches create the event in Live Producer: it shows in the list too.
 - The match page has the link and a ready Zalo message to copy or share, plus Edit and Cancel.
 - GO LIVE on a match asks **Start now** (public at once) or **Wait for kick-off** (private preview; Facebook puts it on air at the start time if video is arriving). Tap the status label at the top of the live screen for the link and **Start now**. Stopping a preview keeps the match scheduled.

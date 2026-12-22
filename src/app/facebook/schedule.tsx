@@ -1,10 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 
 import { safePickImage } from '../../components/ImageRow';
 import { ErrorNote, Page, RedButton, ScreenHeader, kitStyles } from '../../components/kit';
-import { Field } from '../../components/ui';
+import { Button, Field } from '../../components/ui';
+import { FacebookSchedulingOffError } from '../../facebook/api';
 import {
   getFacebookMatch,
   scheduleFacebookMatch,
@@ -42,6 +43,7 @@ export default function ScheduleMatchScreen() {
   const [loaded, setLoaded] = useState(!id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [schedulingOff, setSchedulingOff] = useState(false);
   const [timeError, setTimeError] = useState<string | undefined>();
   const title = ownTitle ?? matchTitle({ home, away, round });
 
@@ -76,6 +78,7 @@ export default function ScheduleMatchScreen() {
 
   const onSave = async () => {
     setError(null);
+    setSchedulingOff(false);
     setTimeError(undefined);
     if (!title.trim() || (!id && (!home.trim() || !away.trim()))) {
       setError(t('Fill in both teams and the title.'));
@@ -128,6 +131,7 @@ export default function ScheduleMatchScreen() {
       if (id) router.dismissTo({ pathname: '/facebook/match', params });
       else router.replace({ pathname: '/facebook/match', params });
     } catch (e) {
+      setSchedulingOff(e instanceof FacebookSchedulingOffError);
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -196,6 +200,13 @@ export default function ScheduleMatchScreen() {
         <ThumbPicker uri={cover} onPress={pickCover} />
       </SwitchGroup>
       {error ? <ErrorNote text={error} testID="event-error" /> : null}
+      {schedulingOff ? (
+        <Button
+          label={t('Open Live Producer')}
+          onPress={() => void Linking.openURL('https://www.facebook.com/live/producer')}
+          testID="open-live-producer"
+        />
+      ) : null}
     </Page>
   );
 }

@@ -93,6 +93,21 @@ export function friendlyFacebookError(code: number | undefined, subcode?: number
   return t('Facebook could not do this (error {code}). Try again.', { code: code ?? '?' });
 }
 
+/** Facebook won't create scheduled lives for apps any more ("Scheduled Live has been deprecated"). */
+export class FacebookSchedulingOffError extends FacebookError {
+  constructor(cause: FacebookError) {
+    super(
+      cause.status,
+      cause.code,
+      cause.subcode,
+      t(
+        'Facebook refused to schedule this: it no longer lets apps create scheduled lives. Create the event in Live Producer on a computer, then refresh the list here to look for it.',
+      ),
+    );
+    this.name = 'FacebookSchedulingOffError';
+  }
+}
+
 type Params = Record<string, string | undefined>;
 
 const encode = (params: Params) =>
@@ -336,7 +351,12 @@ export function createFacebookApi(
           enable_backup_ingest: 'false',
         },
         token,
-      );
+      ).catch((e: unknown) => {
+        // Seen on a real Page (2026-12-22): #100 "Scheduled Live has been deprecated", or just an
+        // "unknown error" (1), whichever way event_params is written.
+        const refused = e instanceof FacebookError && (e.code === 100 || e.code === 1);
+        throw opts.scheduledAt && refused ? new FacebookSchedulingOffError(e) : e;
+      });
       return {
         ...toLiveVideo(r),
         title: opts.title,

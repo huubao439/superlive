@@ -3,6 +3,9 @@
  * {name} placeholders must match the English. The coverage test lists missing and unused keys.
  */
 export const vi: Record<string, string> = {
+  'Facebook refused to schedule this: it no longer lets apps create scheduled lives. Create the event in Live Producer on a computer, then refresh the list here to look for it.':
+    'Facebook từ chối lên lịch: Facebook không còn cho ứng dụng tạo buổi live hẹn giờ. Hãy tạo sự kiện trong Live Producer trên máy tính, rồi làm mới danh sách ở đây để tìm sự kiện đó.',
+  'Open Live Producer': 'Mở Live Producer',
   'Cancel this match?': 'Hủy trận này?',
   '"{title}" is cancelled on Facebook. This can’t be undone.':
     '"{title}" sẽ bị hủy trên Facebook. Không thể hoàn tác.',
