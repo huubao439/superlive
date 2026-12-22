@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ErrorNote, kitStyles } from '../../components/kit';
 import type { FacebookLiveVideo, FacebookPage, FacebookTarget } from '../../facebook/api';
@@ -173,32 +173,30 @@ export default function FacebookScreen() {
       above={
         <View style={{ gap: spacing.sm }}>
           <Text style={kitStyles.sectionLabel}>{t('Post to')}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={styles.targets}>
-              {targets.map((tg) => {
-                const on = target?.id === tg.id;
-                return (
-                  <Pressable
-                    key={tg.id}
-                    onPress={() => void pickTarget(tg)}
-                    style={[styles.target, on && styles.targetOn]}
-                    accessibilityState={{ selected: on }}
-                    testID={`fb-target-${tg.name}`}
-                  >
-                    <Avatar uri={tg.pictureUrl} name={tg.name} size={32} />
-                    <View>
-                      <Text style={styles.targetName} numberOfLines={1}>
-                        {tg.name}
-                      </Text>
-                      <Text style={kitStyles.muted}>
-                        {tg.kind === 'page' ? t('Page') : t('Your profile')}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </ScrollView>
+          <View style={styles.targets}>
+            {targets.map((tg) => {
+              const on = target?.id === tg.id;
+              return (
+                <Pressable
+                  key={tg.id}
+                  onPress={() => void pickTarget(tg)}
+                  style={[styles.target, on && styles.targetOn]}
+                  accessibilityState={{ selected: on }}
+                  testID={`fb-target-${tg.name}`}
+                >
+                  <Avatar uri={tg.pictureUrl} name={tg.name} size={32} />
+                  <View>
+                    <Text style={styles.targetName} numberOfLines={1}>
+                      {tg.name}
+                    </Text>
+                    <Text style={kitStyles.muted}>
+                      {tg.kind === 'page' ? t('Page') : t('Your profile')}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       }
     >
@@ -234,7 +232,7 @@ export default function FacebookScreen() {
 }
 
 const styles = StyleSheet.create({
-  targets: { flexDirection: 'row', gap: spacing.sm },
+  targets: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   target: {
     flexDirection: 'row',
     alignItems: 'center',

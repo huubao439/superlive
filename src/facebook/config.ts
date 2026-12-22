@@ -49,7 +49,8 @@ export function facebookRedirectUri(): string {
 
 /**
  * Live videos on Pages need pages_manage_posts + pages_read_engagement (with pages_show_list to
- * list the Pages); live videos on your own profile need publish_video.
+ * list the Pages); live videos on your own profile need publish_video. business_management lets
+ * me/accounts include Pages the person manages through a Business portfolio.
  */
 export const FACEBOOK_SCOPES = [
   'public_profile',
@@ -57,6 +58,7 @@ export const FACEBOOK_SCOPES = [
   'pages_read_engagement',
   'pages_manage_posts',
   'publish_video',
+  'business_management',
 ];
 
 export const facebookDiscovery = {

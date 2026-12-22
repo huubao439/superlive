@@ -184,12 +184,22 @@ export function createFacebookApi(
           access_token?: string;
           picture?: { data?: { url?: string } };
         }[];
+        paging?: { cursors?: { after?: string }; next?: string };
       };
-      const r = await request<R>('GET', 'me/accounts', {
-        fields: 'id,name,access_token,picture.width(100).height(100)',
-        limit: '100',
-      });
-      return (r.data ?? [])
+      // Follow the cursors so people with many Pages see all of them (at most 10 pages of 100).
+      const all: NonNullable<R['data']> = [];
+      let after: string | undefined;
+      for (let i = 0; i < 10; i++) {
+        const r = await request<R>('GET', 'me/accounts', {
+          fields: 'id,name,access_token,picture.width(100).height(100)',
+          limit: '100',
+          ...(after ? { after } : {}),
+        });
+        all.push(...(r.data ?? []));
+        after = r.paging?.next ? r.paging.cursors?.after : undefined;
+        if (!after) break;
+      }
+      return all
         .filter((p) => p.access_token)
         .map((p) => ({
           kind: 'page' as const,
