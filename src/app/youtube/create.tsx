@@ -7,6 +7,7 @@ import { ErrorNote, Page, RedButton, ScreenHeader } from '../../components/kit';
 import { ChipsRow, SwitchGroup } from '../../features/platforms/components';
 import { ScheduleFields } from '../../features/platforms/ScheduleFields';
 import { EventTextFields, ThumbPicker } from '../../features/platforms/EventFields';
+import { useLiveTargetStore } from '../../store/liveTargetStore';
 import { useMatchStore } from '../../store/matchStore';
 import { useYouTubeStore } from '../../store/youtubeStore';
 import { colors, spacing } from '../../theme';
@@ -62,6 +63,18 @@ export default function CreateYouTubeEventScreen() {
         madeForKids: forKids,
         scheduledStartTime: scheduledAt ? new Date(scheduledAt).toISOString() : undefined,
       });
+      // Straight on to setup with the new event (Back returns to the list).
+      const toSetup = () => {
+        useLiveTargetStore.getState().setTarget({
+          kind: 'youtube',
+          broadcastId: event.id,
+          title: event.title,
+          boundStreamId: event.boundStreamId,
+          privacy: event.privacy,
+          scheduledStartTime: event.scheduledStartTime,
+        });
+        router.replace('/setup');
+      };
       if (useThumb && thumbnail) {
         try {
           const blob = await (await fetch(thumbnail)).blob();
@@ -73,12 +86,13 @@ export default function CreateYouTubeEventScreen() {
               reason: e instanceof Error ? e.message : String(e),
             }),
           );
-          setBusy(false);
-          setTimeout(() => router.back(), 2500);
+          // Stay long enough to read it (busy, so the event isn't created twice).
+          await new Promise((r) => setTimeout(r, 2500));
+          toSetup();
           return;
         }
       }
-      router.back();
+      toSetup();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

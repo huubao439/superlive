@@ -280,6 +280,12 @@ export function createFacebookApi(
       };
     },
 
+    /** People watching a live video now; null when Facebook doesn't say. */
+    async getViewers(id: string, token?: string): Promise<number | null> {
+      const r = await request<{ live_views?: number }>('GET', id, { fields: 'live_views' }, token);
+      return typeof r.live_views === 'number' ? r.live_views : null;
+    },
+
     async getLiveVideo(id: string, token?: string): Promise<FacebookLiveVideo> {
       const r = await request<RawLiveVideo>('GET', id, { fields: LIST_FIELDS }, token);
       return toLiveVideo(r);

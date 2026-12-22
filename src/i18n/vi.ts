@@ -3,6 +3,7 @@
  * {name} placeholders must match the English. The coverage test lists missing and unused keys.
  */
 export const vi: Record<string, string> = {
+  '{n} watching': '{n} người đang xem',
   Date: 'Ngày',
   Time: 'Giờ',
   Set: 'Đặt',

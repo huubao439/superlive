@@ -19,6 +19,7 @@ import { GlassIcon as RoundIcon, RedSwitch, type IconName } from '../components/
 import { Button, Segmented, Stepper } from '../components/ui';
 import { engine, EnginePreview } from '../engine';
 import { BroadcastBanner } from '../features/live/BroadcastBanner';
+import { ViewerCount } from '../features/live/ViewerCount';
 import { CameraGestures, MAX_ZOOM, MIN_ZOOM } from '../features/live/CameraGestures';
 import { DraggablePanel, type PanelBounds } from '../features/live/DraggablePanel';
 import { restartCamera } from '../features/live/previewHealth';
@@ -75,6 +76,8 @@ export default function LiveScreen() {
   const win = useWindowDimensions();
   // Upright phone: stats move under the top buttons and zoom stands on the right.
   const narrow = win.width < 560;
+  // Small phone on its side: no room beside the timer, the viewer count goes under the badges.
+  const tight = !narrow && win.width < 760;
   const compact = win.height < 420 || win.width < 360;
   const btn = compact ? 44 : narrow ? 46 : 52;
   const gap = compact || narrow ? spacing.md : spacing.lg;
@@ -179,6 +182,7 @@ export default function LiveScreen() {
 
   const chips = (
     <View style={[styles.chips, narrow && styles.chipsNarrow]} pointerEvents="box-none">
+      {narrow && active ? <ViewerCount /> : null}
       {battery ? (
         <Chip
           icon={device?.charging ? 'flash' : 'battery-half'}
@@ -270,9 +274,12 @@ export default function LiveScreen() {
             pointerEvents="box-none"
           >
             {chips}
+            {tight && active ? <ViewerCount /> : null}
           </View>
           <View style={[styles.topCenter, { top: topY }]} pointerEvents="box-none">
-            <View style={styles.topCenterSide} />
+            <View style={[styles.topCenterSide, styles.topCenterLeft]} pointerEvents="box-none">
+              {active && !tight ? <ViewerCount /> : null}
+            </View>
             {timer}
             <View style={[styles.topCenterSide, styles.topCenterRight]} pointerEvents="box-none">
               {active ? <BroadcastBanner streamActive pill /> : null}
@@ -947,7 +954,7 @@ function formatBytes(bytes: number): string {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
-  topLeft: { position: 'absolute' },
+  topLeft: { position: 'absolute', alignItems: 'flex-start', gap: 4 },
   topCenter: {
     position: 'absolute',
     left: 0,
@@ -957,6 +964,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   topCenterSide: { flex: 1, flexDirection: 'row' },
+  topCenterLeft: { justifyContent: 'flex-end' },
   topCenterRight: { justifyContent: 'flex-start' },
   timerGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   topRight: { position: 'absolute' },
@@ -964,7 +972,7 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   topButtons: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   // One row, never wrapping (the four badges stay together).
-  chips: { flexDirection: 'row', gap: 4 },
+  chips: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   chipsNarrow: {},
   chip: {
     flexDirection: 'row',

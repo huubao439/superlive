@@ -353,6 +353,22 @@ export function createYouTubeApi(
       return r.items?.[0]?.status?.lifeCycleStatus;
     },
 
+    /**
+     * People watching a live broadcast now. YouTube leaves the number out when nobody is watching
+     * (or the channel hides it): 0. Null if the video can't be read.
+     */
+    async getViewers(broadcastId: string): Promise<number | null> {
+      type R = { items?: { liveStreamingDetails?: { concurrentViewers?: string } }[] };
+      const r = await request<R>('GET', 'videos', {
+        part: 'liveStreamingDetails',
+        id: broadcastId,
+      });
+      const item = r.items?.[0];
+      if (!item) return null;
+      const n = Number(item.liveStreamingDetails?.concurrentViewers ?? 0);
+      return Number.isFinite(n) ? n : null;
+    },
+
     async getStreamStatus(streamId: string): Promise<StreamStatus | undefined> {
       type R = { items?: { status?: { streamStatus?: StreamStatus } }[] };
       const r = await request<R>('GET', 'liveStreams', { part: 'status', id: streamId });

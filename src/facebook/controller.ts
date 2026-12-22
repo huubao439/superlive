@@ -153,6 +153,13 @@ export async function retryFacebookLive(): Promise<void> {
   void superviseGoLive();
 }
 
+/** People watching the current live video; null when there is none or Facebook doesn't say. */
+export async function getFacebookViewers(): Promise<number | null> {
+  const current = store().current;
+  if (!current) return null;
+  return facebookApi.getViewers(current.liveVideoId, await tokenFor(current.target));
+}
+
 export function canRetryFacebookLive(): boolean {
   // The address is read again when it is not in memory (after a restart).
   return store().current !== null;
