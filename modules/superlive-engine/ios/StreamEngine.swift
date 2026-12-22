@@ -40,10 +40,19 @@ final class StreamEngine {
   /// Sends a JS event ("onStreamStatus" / "onStreamStats" / "onDeviceStatus"). Set by the module.
   var emit: ((String, [String: Any]) -> Void)?
 
-  private let mixer = MediaMixer()
+  /// Replaced by a new one each time the preview stops or has to be rebuilt; see `retireMixer`.
+  private var mixer = MediaMixer()
   private let compositor: OverlayCompositor
   private var config: VideoConfigRecord?
   private var isRunning = false
+  /// A start is under way; still true when the next one begins only if it hung.
+  private var isStarting = false
+  /// The camera could not be started again (e.g. another app holds it): the watchdog keeps trying.
+  private var rebuildFailed = false
+  /// The last queued start / stop / restart: they run one at a time, in order.
+  private var previewQueue: Task<Void, Never>?
+  private var micMuted = false
+  private var zoom = 1.0
   private var cameraPosition: AVCaptureDevice.Position = .back
   private var torchOn = false
   private var videoSettings = VideoCodecSettings()
@@ -64,8 +73,8 @@ final class StreamEngine {
   private var reconnectTask: Task<Void, Never>?
 
   // Preview watchdog: notices when camera frames or finished frames stop and restarts the camera.
-  private let outputFrames = FrameClock(track: UInt8.max)
-  private let cameraFrames = FrameClock(track: 0)
+  private var outputFrames = FrameClock(track: UInt8.max)
+  private var cameraFrames = FrameClock(track: 0)
   /// Microphone level for the mic button ("onAudioLevel").
   private let audioMeter = AudioMeter()
   private var watchdogTask: Task<Void, Never>?
@@ -86,11 +95,7 @@ final class StreamEngine {
     audioMeter.setOnLevel { level in
       Task { @MainActor in StreamEngine.shared.emit?("onAudioLevel", ["level": level]) }
     }
-    Task { [mixer, outputFrames, cameraFrames, audioMeter] in
-      await mixer.addOutput(outputFrames)
-      await mixer.addOutput(cameraFrames)
-      await mixer.addOutput(audioMeter)
-    }
+    Task { @MainActor in await self.connectOutputs() }
     observeLifecycle()
     observeDevice()
   }
@@ -116,31 +121,78 @@ final class StreamEngine {
 
   func startPreview(_ newConfig: VideoConfigRecord) async throws {
     emitDeviceStatus()
+    // Ask before queueing (the first launch may wait long on the prompts). If denied, HaishinKit
+    // simply gets no camera frames; the test signal still works.
+    _ = await AVCaptureDevice.requestAccess(for: .video)
+    _ = await AVCaptureDevice.requestAccess(for: .audio)
+    try await enqueue { try await self.startPreviewNow(newConfig) }
+  }
+
+  func stopPreview() async {
+    try? await enqueue { await self.stopPreviewNow() }
+  }
+
+  /// Runs `work` after the previous start / stop / restart. Without this, Home's stop and the live
+  /// screen's start could interleave and leave the camera off. A call that hangs is not waited for
+  /// longer than 4 s.
+  private func enqueue(_ work: @escaping @MainActor () async throws -> Void) async throws {
+    let before = previewQueue
+    let task = Task { @MainActor in
+      if let before { _ = await Self.finishes(before, within: 4) }
+      try await work()
+    }
+    previewQueue = Task { _ = await task.result }
+    try await task.value
+  }
+
+  /// True when `work` ended in time; it keeps running otherwise.
+  private static func finishes(_ work: Task<Void, Never>, within seconds: Double) async -> Bool {
+    await withCheckedContinuation { continuation in
+      let once = ResumeOnce(continuation)
+      Task { @MainActor in
+        await work.value
+        once.resume(true)
+      }
+      Task { @MainActor in
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+        once.resume(false)
+      }
+    }
+  }
+
+  private func startPreviewNow(_ newConfig: VideoConfigRecord) async throws {
     let previous = config
     if isRunning, let previous, Self.same(previous, newConfig) {
-      return  // screens call this on every focus; nothing changed
+      // Screens call this on every focus. Nothing to do, unless the picture is stuck: opening the
+      // live screen again must bring the camera back.
+      if previewState == "failed" || (!isInBackground && stalledFor > 2) {
+        try await rebuildPreview()
+      }
+      return
     }
+    // The previous start never finished: leave its mixer behind.
+    if !isRunning, isStarting { await retireMixer() }
     // A new camera mode (720p / 1080p / 4K capture) or frame rate is applied from a clean start,
     // as reopening the app did: switching the preset and frame rate on a running session once left
     // the camera stuck after trying 2K 60 fps, until the app was restarted. Not while streaming.
     if isRunning, !isStreamActive, let previous,
       Self.capturePreset(previous) != Self.capturePreset(newConfig) || previous.fps != newConfig.fps
     {
-      await stopPreview()
+      await stopPreviewNow()
     }
     config = newConfig
+    let mixer = self.mixer
+    isStarting = true
+    defer { if mixer === self.mixer { isStarting = false } }
     let size = CGSize(width: newConfig.width, height: newConfig.height)
 
     if !isRunning {
-      // Ask up front so the first frame does not wait on the system prompt. If denied, HaishinKit
-      // simply gets no camera frames; the test signal still works.
-      _ = await AVCaptureDevice.requestAccess(for: .video)
-      _ = await AVCaptureDevice.requestAccess(for: .audio)
       configureAudioSession()
       // Offscreen mode: HaishinKit composites camera + screen objects into each frame.
       var settings = await mixer.videoMixerSettings
       settings.mode = .offscreen
       await mixer.setVideoMixerSettings(settings)
+      if micMuted { await setMicMuted(true) }
     }
 
     try await mixer.setFrameRate(Float64(newConfig.fps))
@@ -172,21 +224,94 @@ final class StreamEngine {
 
     if !isRunning {
       await mixer.startRunning()
+      // A restart gave up on this start and has its own mixer by now.
+      guard mixer === self.mixer else {
+        Task { await Self.release(mixer) }
+        throw CancellationError()
+      }
       isRunning = true
+      rebuildFailed = false
     }
     resetWatch()
     startWatchdog()
   }
 
-  func stopPreview() async {
+  private func stopPreviewNow() async {
     // The camera keeps running while a stream is active (Home screen calls this on focus).
-    guard isRunning, !isStreamActive else { return }
+    guard isRunning || rebuildFailed, !isStreamActive else { return }
     watchdogTask?.cancel()
     watchdogTask = nil
+    rebuildFailed = false
+    zoom = 1
+    stallAttempts = 0
+    await retireMixer()
+    if previewState != "ok" { sendPreview("ok", nil) }
+  }
+
+  /// Turns the camera off and puts a new mixer in place, so every start is as clean as reopening
+  /// the app.
+  ///
+  /// Reusing a stopped MediaMixer can leave the picture black (HaishinKit 2.3.3, Screen.swift): when
+  /// the first camera frame after a restart arrives before the first display tick, its latency is
+  /// measured against the tick from before the stop. One frame then gets a time as far in the future
+  /// as the camera had been off, and `makeSampleBuffer` drops every later frame until the clock
+  /// catches up. Stop and start do not reset that time; only a new Screen does.
+  private func retireMixer() async {
+    let old = mixer
+    isRunning = false
+    // A camera session that hangs must not block the new one.
+    let release = Task { await Self.release(old) }
+    if !(await Self.finishes(release, within: 3)) {
+      NSLog("[SuperLive] the old camera session did not stop in time")
+    }
+    let fresh = MediaMixer()
+    mixer = fresh
+    isStarting = false
+    outputFrames = FrameClock(track: UInt8.max)
+    cameraFrames = FrameClock(track: 0)
+    await Task { @ScreenActor [compositor] in
+      compositor.move(from: old.screen, to: fresh.screen)
+    }.value
+    await connectOutputs()
+  }
+
+  private nonisolated static func release(_ mixer: MediaMixer) async {
     await mixer.stopRunning()
     try? await mixer.attachVideo(nil, track: 0)
     try? await mixer.attachAudio(nil)
-    isRunning = false
+  }
+
+  /// Everything that listens to the mixer except the RTMP stream (openSession adds that).
+  private func connectOutputs() async {
+    let mixer = self.mixer
+    await mixer.addOutput(outputFrames)
+    await mixer.addOutput(cameraFrames)
+    await mixer.addOutput(audioMeter)
+    if let view = previewView { await mixer.addOutput(view.hkView) }
+  }
+
+  /// New mixer, new camera session, same settings. While live, the stream reconnects with it: the
+  /// frame times start over, so the encoder has to as well (viewers see a short pause).
+  private func rebuildPreview() async throws {
+    guard let config else { return }
+    let keepZoom = zoom
+    await retireMixer()
+    do {
+      try await startPreviewNow(config)
+    } catch {
+      // Not when a newer start took over: that one has its own result.
+      if !isRunning, !(error is CancellationError) { rebuildFailed = true }
+      throw error
+    }
+    if keepZoom != 1 { await setZoom(keepZoom) }
+    guard isStreamActive else { return }
+    if streamStartedAt != nil, reconnectTask == nil, !isStopping {
+      reconnectTask = Task { [weak self] in
+        await self?.reconnectLoop(reason: "camera restarted")
+      }
+    } else if let stream {
+      await mixer.addOutput(stream)  // still connecting: it only needs the new picture
+    }
   }
 
   // MARK: Streaming
@@ -236,20 +361,14 @@ final class StreamEngine {
     resetWatch()
   }
 
-  /// "Restart camera" on the live screen, and the watchdog's last resort: the same clean start as
-  /// reopening the app. While streaming only the camera is re-attached, so the stream stays up.
+  /// "Restart camera" on the live screen: always a new camera session and mixer.
   func restartPreview() async throws {
-    guard let config else { return }
+    guard config != nil else { return }
     stallAttempts = 0
     sendPreview("restarting", "Restarting the camera…")
     isRecovering = true
     defer { isRecovering = false }
-    if isStreamActive {
-      try await reattachCamera()
-    } else {
-      await stopPreview()
-      try await startPreview(config)
-    }
+    try await enqueue { try await self.rebuildPreview() }
     resetWatch()
   }
 
@@ -271,53 +390,63 @@ final class StreamEngine {
     }
   }
 
+  private var usesCamera: Bool {
+    config?.source == "camera" && AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+  }
+
+  /// Seconds without a camera frame or a finished frame, whichever is longer.
+  private var stalledFor: Double {
+    max(outputFrames.age, usesCamera ? cameraFrames.age : 0)
+  }
+
   /// Camera frames must keep coming (when the camera is the source and allowed), and so must the
-  /// finished frames. After 4 s without them: re-attach the camera, then restart the whole preview;
-  /// after that, ask the user (onPreviewStatus "failed") instead of looping.
+  /// finished frames. After 3 s without them the preview is rebuilt. While live, a camera that
+  /// stopped is first re-attached, which keeps the stream connected. After three tries the live
+  /// screen shows "Restart camera", and the engine still tries again every 15 s by itself.
   private func checkFrames() async {
-    guard isRunning, !isInBackground, !isRecovering,
+    guard isRunning || rebuildFailed, !isInBackground, !isRecovering,
       UIApplication.shared.applicationState == .active
     else {
       resetWatch()
       return
     }
-    let usesCamera =
-      config?.source == "camera" && AVCaptureDevice.authorizationStatus(for: .video) == .authorized
-    let stalledFor = max(outputFrames.age, usesCamera ? cameraFrames.age : 0)
-    guard stalledFor > 4 else {
-      if previewState != "ok" {
+    let stalled = stalledFor
+    let gaveUp = stallAttempts >= 3
+    guard stalled > 3 else {
+      if rebuildFailed { return }
+      // After giving up, resetWatch alone must not look like a recovery: wait for real frames.
+      if previewState != "ok", stalled < 0.5 {
         stallAttempts = 0
         sendPreview("ok", nil)
       }
       return
     }
-    guard stallAttempts < 2 else {
-      if previewState != "failed" {
-        sendPreview("failed", "The camera stopped. Tap Restart camera, or close and reopen the app.")
-      }
-      return
+    if gaveUp, previewState != "failed" {
+      sendPreview("failed", "The camera stopped. Tap Restart camera, or close and reopen the app.")
     }
+    guard !gaveUp || stalled > 15 else { return }
+    let outputStalled = outputFrames.age > 3
+    // Re-attaching cannot help when the finished frames stopped; while live, rebuild once at most
+    // for a camera that stays dead, as every rebuild makes the stream reconnect.
+    let rebuild = !isStreamActive || outputStalled || rebuildFailed || stallAttempts == 1
     stallAttempts += 1
-    NSLog("[SuperLive] preview stalled for %.1f s (attempt %ld)", stalledFor, stallAttempts)
-    sendPreview("restarting", "The camera froze. Restarting it…")
+    NSLog(
+      "[SuperLive] preview stalled (camera %.1f s, output %.1f s), attempt %ld, %@",
+      cameraFrames.age, outputFrames.age, stallAttempts, rebuild ? "rebuild" : "re-attach")
+    if !gaveUp { sendPreview("restarting", "The camera froze. Restarting it…") }
     isRecovering = true
     defer { isRecovering = false }
-    let fullRestart = stallAttempts > 1 && !isStreamActive
-    // Its own task: stopPreview cancels the watchdog task this code runs in.
     let restart = Task { @MainActor [weak self] in
       guard let self else { return }
       do {
-        if fullRestart, let config = self.config {
-          await self.stopPreview()
-          try await self.startPreview(config)
-        } else {
-          try await self.reattachCamera()
+        try await self.enqueue {
+          if rebuild { try await self.rebuildPreview() } else { try await self.reattachCamera() }
         }
       } catch {
         NSLog("[SuperLive] camera restart failed: %@", error.localizedDescription)
       }
     }
-    await restart.value
+    _ = await Self.finishes(restart, within: 12)
     resetWatch()
   }
 
@@ -337,12 +466,14 @@ final class StreamEngine {
   }
 
   func setMicMuted(_ muted: Bool) async {
+    micMuted = muted
     var settings = await mixer.audioMixerSettings
     settings.isMuted = muted
     await mixer.setAudioMixerSettings(settings)
   }
 
   func setZoom(_ level: Double) async {
+    zoom = level
     try? await mixer.configuration(video: 0) { unit in
       guard let device = unit.device else { return }
       try device.lockForConfiguration()
@@ -597,8 +728,18 @@ final class StreamEngine {
     }
     add(UIApplication.didBecomeActiveNotification) { [weak self] in
       guard let self else { return }
+      let wasInBackground = self.isInBackground
       self.isInBackground = false
       self.resetWatch()  // the camera needs a moment to come back
+      // The display clock stood still while away, which can cause the black picture described at
+      // retireMixer. While live the watchdog decides, so a good stream is not interrupted.
+      if wasInBackground, self.isRunning, !self.isStreamActive {
+        Task { @MainActor in
+          try? await self.enqueue {
+            if self.isRunning, !self.isStreamActive { try await self.rebuildPreview() }
+          }
+        }
+      }
       try? AVAudioSession.sharedInstance().setActive(true)
       self.setBeRightBack(false)
       self.endBackgroundTask()
@@ -763,5 +904,20 @@ final class StreamEngine {
       return "Publish failed: \(e)"
     }
     return error.localizedDescription
+  }
+}
+
+/// Resumes a continuation with whichever result comes first.
+@MainActor
+private final class ResumeOnce {
+  private var continuation: CheckedContinuation<Bool, Never>?
+
+  init(_ continuation: CheckedContinuation<Bool, Never>) {
+    self.continuation = continuation
+  }
+
+  func resume(_ value: Bool) {
+    continuation?.resume(returning: value)
+    continuation = nil
   }
 }

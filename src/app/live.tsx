@@ -314,7 +314,7 @@ export default function LiveScreen() {
         {preview.state !== 'ok' ? (
           <Note
             level={preview.state === 'failed' ? 'danger' : 'warn'}
-            text={preview.message ?? t('Restarting the camera…')}
+            text={t(preview.message ?? 'Restarting the camera…')}
             testID="live-camera-note"
             action={
               preview.state === 'failed'

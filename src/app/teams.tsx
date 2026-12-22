@@ -35,7 +35,7 @@ export default function TeamsScreen() {
   };
 
   return (
-    <Page maxWidth={wide ? 900 : 640} header={<ScreenHeader title={t('Teams')} />}>
+    <Page maxWidth={wide ? 900 : 640} header={<ScreenHeader title={t('Teams & match')} />}>
       <Segmented
         value={tab}
         onChange={setTab}

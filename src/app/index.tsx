@@ -272,7 +272,7 @@ export default function HomeScreen() {
               small={small}
               label={t('Teams')}
               bg="#0B1410"
-              href="/teams"
+              href="/team-list"
               testID="home-teams"
               icon={<Ionicons name="people-outline" size={small ? 44 : 56} color={colors.teal} />}
             />

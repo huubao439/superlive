@@ -290,10 +290,16 @@ Only one scoreboard should be on air at a time (hide the classic one when the Pr
   to 0 - 0 / 1H / 00:00 (`matchStore.startNewMatch`), unless the match is already fresh or a stream
   is still running (no note, no Undo). Scores set on the live screen before GO LIVE are kept.
 - **Camera watchdog (iOS):** two `FrameClock` mixer outputs note the last raw camera frame
-  (track 0) and the last finished frame (track 255). After 4 s without frames the engine re-attaches
-  the camera, then restarts the whole preview; after that it sends `onPreviewStatus` "failed" and
-  the live screen shows **Restart camera** (`engine.restartPreview()`). A `startPreview` that
-  takes over 10 s shows the same note (`src/features/live/previewHealth.ts`).
+  (track 0) and the last finished frame (track 255). After 3 s without frames the engine builds a new
+  mixer and camera session (while live it first re-attaches the camera; a rebuild makes the stream
+  reconnect). After three tries it sends `onPreviewStatus` "failed", the live screen shows **Restart
+  camera** (`engine.restartPreview()`), and the engine still tries every 15 s.
+- **Why a new mixer:** a stopped HaishinKit `MediaMixer` keeps its last frame time and can drop every
+  frame after a restart (black picture until the app is reopened). `StreamEngine.retireMixer`
+  explains it; never start a stopped mixer again.
+- Leaving the live screen and tapping **Next** again restarts a camera that had failed. A
+  `startPreview` that takes over 10 s is restarted once by itself
+  (`src/features/live/previewHealth.ts`).
 - On web: `__superliveMock.freezePreview()` and `__superliveMock.hangPreview(true)` fake both.
 
 ## 13. Live screen camera controls

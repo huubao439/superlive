@@ -98,6 +98,20 @@ final class OverlayCompositor {
     screen.delegate = self
   }
 
+  /// Takes the overlays to a new mixer's screen (StreamEngine.retireMixer), as they are.
+  func move(from old: Screen, to new: Screen) {
+    old.delegate = nil
+    let extras: [ScreenObject?] = [testSignal, beRightBack]
+    for object in extras.compactMap({ $0 }) + Array(objects.values) {
+      old.removeChild(object)
+      object.invalidateLayout()
+    }
+    new.delegate = self
+    new.size = frameSize
+    if let testSignal { try? new.addChild(testSignal) }
+    reorder(screen: new, force: true)
+  }
+
   /// Output frame size in pixels; overlay geometry is relative to it.
   func setFrameSize(_ size: CGSize, screen: Screen) {
     frameSize = size

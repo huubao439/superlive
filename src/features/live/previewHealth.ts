@@ -5,7 +5,11 @@ import { mark, t } from '../../i18n';
 /** How long the camera may take to start before the live screen offers "Restart camera". */
 export const PREVIEW_TIMEOUT_MS = 10_000;
 
-const SLOW_START = mark('The camera is taking too long to start.');
+/** Sent by the engine's watchdog (onPreviewStatus); the live screen translates them. */
+export const ENGINE_PREVIEW_MESSAGES = [
+  mark('The camera froze. Restarting it…'),
+  mark('The camera stopped. Tap Restart camera, or close and reopen the app.'),
+];
 
 /** Resolves true when `work` finished in time, false on timeout; rejects when it fails. */
 export function finishesWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
@@ -25,17 +29,19 @@ export function finishesWithin(work: Promise<unknown>, ms: number): Promise<bool
 }
 
 /**
- * Starts the preview; a hang or an error shows up as a `failed` preview state (the live screen's
- * "Restart camera" banner). A late success clears it again.
+ * Starts the preview. A camera that had failed gets a full restart instead, so leaving the live
+ * screen and coming back is enough. A start that hangs is restarted once by itself; if that fails
+ * too, the live screen shows "Restart camera". A late success clears it again.
  */
 export async function startPreviewWatched(config: VideoConfig): Promise<void> {
-  const { setPreview } = useEngineStore.getState();
+  const { preview, setPreview } = useEngineStore.getState();
+  if (preview.state === 'failed') return restartCamera(config);
   const work = engine.startPreview(config);
   try {
     if (!(await finishesWithin(work, PREVIEW_TIMEOUT_MS))) {
-      setPreview({ state: 'failed', message: t(SLOW_START) });
+      await restartCamera(config);
       await work;
-      if (useEngineStore.getState().preview.message === t(SLOW_START)) setPreview({ state: 'ok' });
+      if (useEngineStore.getState().preview.state === 'failed') setPreview({ state: 'ok' });
     }
   } catch (e) {
     console.warn('[engine] startPreview failed', e);

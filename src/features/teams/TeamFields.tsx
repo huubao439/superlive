@@ -6,6 +6,7 @@ import type { Team } from '../../overlay/types';
 import { useMatchStore, type Side } from '../../store/matchStore';
 import { colors, spacing } from '../../theme';
 import { useT } from '../../i18n';
+import { TeamPicker } from './TeamPicker';
 
 /**
  * One team's name, code, colour and logo; `wide` puts the colours in a second column. Edits go to
@@ -36,11 +37,13 @@ export function TeamFields({
   const colour = (
     <ColorPicker label={t('Colour')} value={team.color} onChange={(color) => set({ color })} />
   );
+  const picker = <TeamPicker onPick={set} testID={`team-${side}-choose`} />;
   return (
     <View style={styles.team}>
       {hideTitle ? null : (
         <Text style={styles.teamTitle}>{side === 'home' ? t('Home team') : t('Away team')}</Text>
       )}
+      {wide ? null : picker}
       <View style={wide ? styles.columns : styles.team}>
         <View style={wide ? styles.column : styles.team}>
           <View style={styles.row}>
@@ -73,7 +76,12 @@ export function TeamFields({
             testID={`team-${side}-logo`}
           />
         </View>
-        {wide ? <View style={styles.column}>{colour}</View> : null}
+        {wide ? (
+          <View style={styles.column}>
+            {picker}
+            {colour}
+          </View>
+        ) : null}
       </View>
     </View>
   );

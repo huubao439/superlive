@@ -3,6 +3,25 @@
  * {name} placeholders must match the English. The coverage test lists missing and unused keys.
  */
 export const vi: Record<string, string> = {
+  'Remove team logo': 'Xoá logo đội',
+  'My Teams': 'Đội của tôi',
+  'New team': 'Đội mới',
+  'Edit team': 'Sửa đội',
+  'Delete team': 'Xoá đội',
+  'Delete this team?': 'Xoá đội này?',
+  '"{name}" is removed from your list. Scoreboards already using it stay as they are.':
+    '"{name}" sẽ bị xoá khỏi danh sách. Bảng tỷ số đang dùng đội này vẫn giữ nguyên.',
+  'Choose from my teams': 'Chọn từ đội của tôi',
+  'Add a new team': 'Thêm đội mới',
+  'No teams yet. Add one here, or close this and type the name yourself.':
+    'Chưa có đội nào. Thêm đội ở đây, hoặc đóng lại và tự nhập tên.',
+  'No teams yet. Tap + to add a team with its logo, then pick it in any scoreboard.':
+    'Chưa có đội nào. Bấm + để thêm đội kèm logo, rồi chọn đội đó trong bảng tỷ số.',
+  'No team found.': 'Không tìm thấy đội nào.',
+  Search: 'Tìm kiếm',
+  'The camera froze. Restarting it…': 'Camera bị đứng. Đang khởi động lại…',
+  'The camera stopped. Tap Restart camera, or close and reopen the app.':
+    'Camera đã dừng. Bấm Khởi động lại camera, hoặc đóng và mở lại ứng dụng.',
   '{n} watching': '{n} người đang xem',
   Date: 'Ngày',
   Time: 'Giờ',
@@ -493,7 +512,6 @@ export const vi: Record<string, string> = {
   'The camera did not start: {reason}': 'Camera không khởi động được: {reason}',
   'The camera is still not responding. Close the app fully and open it again.':
     'Camera vẫn không phản hồi. Hãy tắt hẳn ứng dụng rồi mở lại.',
-  'The camera is taking too long to start.': 'Camera khởi động quá lâu.',
   'The file is empty.': 'Tệp trống.',
   'The page answered {status}': 'Trang trả về {status}',
   'The page runs with its scripts in a hidden browser and is captured into the stream. Pages with a transparent background show only their content.':

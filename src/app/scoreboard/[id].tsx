@@ -24,6 +24,8 @@ import {
 import { Segmented } from '../../components/ui';
 import { useOrientationLock } from '../../features/live/useOrientationLock';
 import { GlassSheet } from '../../features/platforms/components';
+import { TeamPicker } from '../../features/teams/TeamPicker';
+import { readableOn } from '../../teams/savedTeams';
 import { engine } from '../../engine';
 import { useNow } from '../../hooks/useNow';
 import { elapsedMs, formatClock } from '../../match/clock';
@@ -66,10 +68,12 @@ const CLASSIC_TABS: { value: SbTab; label: string }[] = [
 type ColorKey = keyof ScoreboardColors;
 type OtsvColorKey = 'homeColor' | 'awayColor' | 'awayTextColor';
 type Picking = { kind: 'classic'; key: ColorKey } | { kind: 'otsv'; key: OtsvColorKey };
+/** Logo and colour are only set by picking a team from My Teams. */
+type DraftTeam = Pick<Team, 'name' | 'code'> & Partial<Pick<Team, 'color' | 'logoUri'>>;
 type Draft = {
   otsv: OtsvSettings;
-  home: Pick<Team, 'name' | 'code'>;
-  away: Pick<Team, 'name' | 'code'>;
+  home: DraftTeam;
+  away: DraftTeam;
   colors: ScoreboardColors;
   brandLogoUri: string | null;
   style: ScoreboardStyle;
@@ -104,6 +108,8 @@ export default function ScoreboardSettingScreen() {
   // One tab at a time so the screen fits; on its side the preview sits left of the tabs.
   const win = useWindowDimensions();
   const wide = win.width > win.height && win.width >= 560;
+  // Small phones and phones on their side: no room for the hints under the labels.
+  const roomy = win.height >= 740;
   const [previewW, setPreviewW] = useState(0);
   const now = useNow(match.clock.running ? 1000 : null);
 
@@ -118,6 +124,19 @@ export default function ScoreboardSettingScreen() {
 
   const setTeam = (side: Side, patch: Partial<Draft['home']>) =>
     setDraft({ ...draft, [side]: { ...draft[side], ...patch } });
+  /** A team from My Teams: names, logo and colours of both designs. */
+  const pickTeam = (side: Side, team: Team) => {
+    const text = readableOn(team.color);
+    setDraft({
+      ...draft,
+      [side]: team,
+      colors: { ...draft.colors, [`${side}Bg`]: team.color, [`${side}Text`]: text },
+      otsv:
+        side === 'home'
+          ? { ...draft.otsv, homeName: team.code, homeColor: team.color }
+          : { ...draft.otsv, awayColor: team.color, awayTextColor: text },
+    });
+  };
   const setColor = (p: Picking, value: string) =>
     p.kind === 'classic'
       ? setDraft({ ...draft, colors: { ...draft.colors, [p.key]: value } })
@@ -268,6 +287,16 @@ export default function ScoreboardSettingScreen() {
               </>
             ) : null}
 
+            {tab === 'home' || tab === 'away' ? (
+              <TeamPicker
+                onPick={(team) => pickTeam(tab, team)}
+                // The Pro board has no team logos.
+                logoUri={isBoard ? null : config[tab].logoUri}
+                onClearLogo={() => setDraft({ ...draft, [tab]: { ...draft[tab], logoUri: null } })}
+                testID={`sb-${tab}-choose`}
+              />
+            ) : null}
+
             {isBoard ? (
               <>
                 {tab === 'logo' ? (
@@ -366,7 +395,7 @@ export default function ScoreboardSettingScreen() {
                       <Row
                         divider
                         label={t('Short Name')}
-                        sub={t('Shown on the board')}
+                        sub={roomy ? t('Shown on the board') : undefined}
                         right={
                           <TextInput
                             value={draft.away.code}
@@ -442,7 +471,7 @@ export default function ScoreboardSettingScreen() {
                       <Row
                         divider
                         label={t('Short Name')}
-                        sub={t('Shown on the scoreboard')}
+                        sub={roomy ? t('Shown on the scoreboard') : undefined}
                         right={
                           <TextInput
                             value={draft[side].code}
