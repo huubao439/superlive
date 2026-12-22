@@ -178,11 +178,10 @@ export default function LiveScreen() {
   const bottomY = insets.bottom + spacing.sm;
   // Bottom bar height (GO LIVE + its ring) and the top rows, for laying out the rest.
   const barH = compact ? 72 : 88;
-  const topH = narrow ? 84 : 48;
+  const topH = narrow ? (active && hasOpenBroadcast() ? 118 : 84) : 48;
 
   const chips = (
     <View style={[styles.chips, narrow && styles.chipsNarrow]} pointerEvents="box-none">
-      {narrow && active ? <ViewerCount /> : null}
       {battery ? (
         <Chip
           icon={device?.charging ? 'flash' : 'battery-half'}
@@ -261,10 +260,15 @@ export default function LiveScreen() {
           <View style={styles.topRow} pointerEvents="box-none">
             <View style={styles.timerGroup} pointerEvents="box-none">
               {timer}
-              {active ? <BroadcastBanner streamActive pill /> : null}
             </View>
             {topButtons}
           </View>
+          {active ? (
+            <View style={styles.timerGroup} pointerEvents="box-none">
+              <BroadcastBanner streamActive pill />
+              <ViewerCount />
+            </View>
+          ) : null}
           {chips}
         </View>
       ) : (
