@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
  * locally, a GitHub repository variable in the iOS build) or `expo.extra.facebook.appId`.
  * App IDs are public; the app secret is never used or stored anywhere in the app.
  */
-type FacebookExtra = { appId?: string };
+type FacebookExtra = { appId?: string; configId?: string };
 const extra = (Constants.expoConfig?.extra?.facebook ?? {}) as FacebookExtra;
 
 export const GRAPH_VERSION = 'v27.0';
@@ -15,6 +15,23 @@ export const GRAPH_BASE = `https://graph.facebook.com/${GRAPH_VERSION}`;
 
 export function facebookAppId(): string {
   return (process.env.EXPO_PUBLIC_FACEBOOK_APP_ID || extra.appId || '').trim();
+}
+
+/**
+ * Facebook Login for Business configuration (Meta dashboard → Facebook Login for Business →
+ * Configurations, "User access token"). When set, the login dialog asks for `config_id` instead of
+ * a scope list, as Meta recommends; the configuration holds the permissions. Not a secret.
+ */
+export function facebookConfigId(): string {
+  return (process.env.EXPO_PUBLIC_FACEBOOK_CONFIG_ID || extra.configId || '').trim();
+}
+
+/** What the login dialog asks for: the configuration if there is one, otherwise the scopes. */
+export function facebookLoginParams(): { scopes: string[]; extraParams: Record<string, string> } {
+  const configId = facebookConfigId();
+  return configId
+    ? { scopes: [], extraParams: { config_id: configId } }
+    : { scopes: FACEBOOK_SCOPES, extraParams: {} };
 }
 
 export function isFacebookSignInConfigured(): boolean {

@@ -2,9 +2,9 @@ import { ResponseType, useAuthRequest } from 'expo-auth-session';
 import { useState } from 'react';
 
 import {
-  FACEBOOK_SCOPES,
   facebookAppId,
   facebookDiscovery,
+  facebookLoginParams,
   facebookRedirectUri,
   isFacebookSignInConfigured,
 } from './config';
@@ -20,14 +20,15 @@ import { t } from '../i18n';
 export function useFacebookSignIn() {
   const configured = isFacebookSignInConfigured();
   const redirectUri = facebookRedirectUri();
+  const login = facebookLoginParams();
   const [request, , promptAsync] = useAuthRequest(
     {
       clientId: facebookAppId() || 'not-configured',
-      scopes: FACEBOOK_SCOPES,
+      scopes: login.scopes,
       redirectUri,
       responseType: ResponseType.Token,
       usePKCE: false,
-      extraParams: { display: 'popup', auth_type: 'rerequest' },
+      extraParams: { display: 'popup', auth_type: 'rerequest', ...login.extraParams },
     },
     facebookDiscovery,
   );
