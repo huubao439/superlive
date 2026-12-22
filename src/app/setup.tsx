@@ -21,11 +21,7 @@ import { useOverlayStore } from '../store/overlayStore';
 import { bitrateFor, effectiveFps, QUALITY_PRESETS } from '../stream/quality';
 import { colors, radius, spacing } from '../theme';
 import { useT } from '../i18n';
-
-/** Watch link to share before going live, when the platform gives one up front. */
-function watchLink(t: LiveTarget): string | null {
-  return t.kind === 'youtube' ? `https://youtu.be/${t.broadcastId}` : null;
-}
+import { useWatchLink } from '../live/useWatchLink';
 
 function startTime(t: LiveTarget): number | null {
   if (t.kind === 'youtube' && t.scheduledStartTime) return Date.parse(t.scheduledStartTime);
@@ -37,6 +33,7 @@ function startTime(t: LiveTarget): number | null {
 export default function SetupScreen() {
   const t = useT();
   const target = useLiveTargetStore((s) => s.target);
+  const link = useWatchLink(target);
   const { quality, fps, orientation, source, setOrientation, setSource } = useLiveSettingsStore();
   const [sheet, setSheet] = useState<VideoSheet>(null);
   const overlays = useOverlayStore((s) => s.groups);
@@ -55,7 +52,6 @@ export default function SetupScreen() {
     );
   }
   const desc = describeTarget(target);
-  const link = watchLink(target);
   const when = startTime(target);
   const preset = QUALITY_PRESETS[quality];
   const shown = overlays.filter((o) => o.visible).length;

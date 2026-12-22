@@ -210,12 +210,19 @@ async function superviseGoLive(): Promise<void> {
     });
     if (gen !== generation) return;
     if (result === 'live') {
-      const video = await facebookApi.getLiveVideo(current.liveVideoId, token).catch(() => null);
-      store().patchCurrent({
-        phase: 'live',
-        message: undefined,
-        permalinkUrl: video?.permalinkUrl ?? current.permalinkUrl,
-      });
+      const readLink = async () =>
+        (await facebookApi.getLiveVideo(current.liveVideoId, token).catch(() => null))
+          ?.permalinkUrl;
+      let link = (await readLink()) ?? current.permalinkUrl;
+      if (gen !== generation) return;
+      store().patchCurrent({ phase: 'live', message: undefined, permalinkUrl: link });
+      // The Share button needs the link; Facebook may add it a little after publishing.
+      for (let i = 0; i < 5 && !link; i += 1) {
+        await new Promise((r) => setTimeout(r, 5000));
+        if (gen !== generation || !store().current) return;
+        link = await readLink();
+        if (link && gen === generation) store().patchCurrent({ permalinkUrl: link });
+      }
     } else if (result === 'timeout') {
       store().patchCurrent({
         phase: 'waiting',

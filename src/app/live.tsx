@@ -23,6 +23,7 @@ import { ViewerCount } from '../features/live/ViewerCount';
 import { CameraGestures, MAX_ZOOM, MIN_ZOOM } from '../features/live/CameraGestures';
 import { DraggablePanel, type PanelBounds } from '../features/live/DraggablePanel';
 import { restartCamera } from '../features/live/previewHealth';
+import { useWatchLink } from '../live/useWatchLink';
 import { useEnginePreview } from '../features/live/useEnginePreview';
 import { useOrientationLock } from '../features/live/useOrientationLock';
 import { confirm } from '../lib/confirm';
@@ -35,7 +36,7 @@ import { scoreboardSetup } from '../overlay/scoreboardTeams';
 import { otsvSettings } from '../overlay/otsv';
 import { isStreamActive, useEngineStore } from '../store/engineStore';
 import { useLiveSettingsStore } from '../store/liveSettingsStore';
-import { useLiveTargetStore, type LiveTarget } from '../store/liveTargetStore';
+import { useLiveTargetStore } from '../store/liveTargetStore';
 import { useMatchStore, type Side } from '../store/matchStore';
 import { useOverlayStore } from '../store/overlayStore';
 import { QUALITY_PRESETS } from '../stream/quality';
@@ -55,10 +56,6 @@ const STATUS_LABEL = {
 type Panel = 'overlays' | 'match' | null;
 
 const ZOOM_STEP = 0.5;
-
-function watchLink(t: LiveTarget | null): string | null {
-  return t?.kind === 'youtube' ? `https://youtu.be/${t.broadcastId}` : null;
-}
 
 /**
  * Full-screen live view: the camera fills the screen and controls float over it. Top: stream
@@ -99,7 +96,7 @@ export default function LiveScreen() {
   const lowered = active ? bitrateWarning(stats, config.bitrateKbps) : null;
   const warnings: Warning[] = [...deviceWarnings(device), ...(lowered ? [lowered] : [])];
   const shown = overlays.filter((o) => o.visible).length;
-  const link = watchLink(target);
+  const link = useWatchLink(target);
 
   const goLive = async () => {
     if (!target) return;
