@@ -8,6 +8,7 @@ import { createFacebookEvent } from '../../facebook/controller';
 import { Avatar, ChipsRow, ScheduleFields } from '../../features/platforms/components';
 import { EventTextFields } from '../../features/platforms/EventFields';
 import { useFacebookStore } from '../../store/facebookStore';
+import { useLiveTargetStore } from '../../store/liveTargetStore';
 import { useMatchStore } from '../../store/matchStore';
 import { colors, radius, spacing } from '../../theme';
 import { defaultBroadcastTitle } from '../../youtube/session';
@@ -63,13 +64,21 @@ export default function CreateFacebookEventScreen() {
     }
     setBusy(true);
     try {
-      await createFacebookEvent(target, {
+      const video = await createFacebookEvent(target, {
         title: title.trim(),
         description: description.trim(),
         privacy: target.kind === 'profile' ? privacy : undefined,
         scheduledAt: scheduledAt ?? undefined,
       });
-      router.back();
+      // Straight on to setup with the new live video (Back returns to the list).
+      useLiveTargetStore.getState().setTarget({
+        kind: 'facebook',
+        liveVideoId: video.id,
+        title: video.title,
+        target,
+        plannedStartTime: video.plannedStartTime,
+      });
+      router.replace('/setup');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

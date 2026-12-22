@@ -56,19 +56,47 @@ async function tokenFor(target: FacebookTarget): Promise<string | undefined> {
   return page.accessToken;
 }
 
+/**
+ * Live videos created in this session, per profile/Page id. Facebook's list of a profile's live
+ * videos can leave out ones the app just made (it needs more than the permissions we ask for), so
+ * these are looked up one by one and added when the list misses them. Memory only.
+ */
+const created = new Map<string, Set<string>>();
+
 export async function listFacebookEvents(target: FacebookTarget): Promise<FacebookLiveVideo[]> {
-  return facebookApi.listLiveVideos(target.id, await tokenFor(target));
+  const token = await tokenFor(target);
+  const list = await facebookApi.listLiveVideos(target.id, token);
+  const ids = created.get(target.id);
+  if (!ids?.size) return list;
+  const missing = [...ids].filter((id) => !list.some((v) => v.id === id));
+  const extra = await Promise.all(
+    missing.map(async (id) => {
+      try {
+        const v = await facebookApi.getLiveVideo(id, token);
+        if (v.status === 'VOD') ids.delete(id);
+        return v.status === 'VOD' ? null : v;
+      } catch {
+        ids.delete(id); // deleted on Facebook, or no longer readable
+        return null;
+      }
+    }),
+  );
+  return [...extra.filter((v): v is FacebookLiveVideo => v !== null).reverse(), ...list];
 }
 
 export async function createFacebookEvent(
   target: FacebookTarget,
   opts: { title: string; description?: string; privacy?: FacebookPrivacy; scheduledAt?: number },
 ): Promise<FacebookLiveVideo> {
-  return facebookApi.createLiveVideo(target, opts, await tokenFor(target));
+  const video = await facebookApi.createLiveVideo(target, opts, await tokenFor(target));
+  if (!created.has(target.id)) created.set(target.id, new Set());
+  created.get(target.id)!.add(video.id);
+  return video;
 }
 
 export async function deleteFacebookEvent(target: FacebookTarget, id: string): Promise<void> {
   await facebookApi.deleteLiveVideo(id, await tokenFor(target));
+  created.get(target.id)?.delete(id);
 }
 
 /** Streams to a live video and publishes it once Facebook receives the video. */
@@ -198,6 +226,7 @@ async function superviseGoLive(): Promise<void> {
 export async function signOutFacebook(): Promise<void> {
   await clearFacebookToken();
   pages = [];
+  created.clear();
   store().setAccount(null);
   store().setTarget(null);
 }
