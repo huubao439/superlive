@@ -102,7 +102,9 @@ export function fakeYouTube(
           const want =
             query.broadcastStatus === 'active'
               ? ['live', 'liveStarting', 'testing']
-              : ['created', 'ready'];
+              : query.broadcastStatus === 'completed'
+                ? ['complete']
+                : ['created', 'ready'];
           const ids = [...broadcasts.keys()].filter((id) =>
             want.includes(broadcasts.get(id)!.life),
           );

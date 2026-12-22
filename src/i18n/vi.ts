@@ -3,6 +3,12 @@
  * {name} placeholders must match the English. The coverage test lists missing and unused keys.
  */
 export const vi: Record<string, string> = {
+  'This event has ended': 'Sự kiện này đã kết thúc',
+  'YouTube can’t restart an event that has ended. Create a new event called “{title}” with the same settings?':
+    'YouTube không cho phát lại sự kiện đã kết thúc. Tạo sự kiện mới tên “{title}” với cùng cài đặt?',
+  'New event': 'Sự kiện mới',
+  Now: 'Ngay bây giờ',
+  Ended: 'Đã kết thúc',
   ' · locked': ' · đã khoá',
   '"{name}" and everything in it are removed from the library.':
     '"{name}" và mọi thứ bên trong sẽ bị xoá khỏi thư viện.',

@@ -12,16 +12,17 @@ import {
 import { confirm } from '../../lib/confirm';
 import { useLiveTargetStore } from '../../store/liveTargetStore';
 import { useYouTubeStore } from '../../store/youtubeStore';
-import type { YouTubeEvent } from '../../youtube/api';
+import { eventTime, type YouTubeEvent } from '../../youtube/api';
 import { signOutYouTube, youtubeApi } from '../../youtube/controller';
+import { createYouTubeEvent } from '../../youtube/session';
 import { SignInRequiredError } from '../../youtube/tokens';
 import { useYouTubeSignIn } from '../../youtube/useYouTubeSignIn';
-import { useT } from '../../i18n';
+import { mark, useT } from '../../i18n';
 
 const PRIVACY_LABEL: Record<string, string> = {
-  public: 'Public',
-  unlisted: 'Unlisted',
-  private: 'Private',
+  public: mark('Public'),
+  unlisted: mark('Unlisted'),
+  private: mark('Private'),
 };
 
 /** YouTube: "Login to YouTube" or a stream key; once signed in, your events and "+ Create Event". */
@@ -93,6 +94,32 @@ export default function YouTubeScreen() {
     router.push('/setup');
   };
 
+  // YouTube can't go live again on an ended event: offer a new one with the same details.
+  const reuse = async (e: YouTubeEvent) => {
+    if (
+      !(await confirm(
+        t('This event has ended'),
+        t(
+          'YouTube can’t restart an event that has ended. Create a new event called “{title}” with the same settings?',
+          { title: e.title },
+        ),
+        t('New event'),
+      ))
+    )
+      return;
+    setError(null);
+    try {
+      const next = await createYouTubeEvent(youtubeApi, {
+        title: e.title,
+        description: e.description,
+        privacy: e.privacy,
+      });
+      choose(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const onDelete = async (e: YouTubeEvent) => {
     if (
       !(await confirm(
@@ -144,22 +171,32 @@ export default function YouTubeScreen() {
           .
         </Text>
       ) : null}
-      {events?.map((e) => (
-        <EventRow
-          key={e.id}
-          title={e.title}
-          when={formatWhen(
-            e.scheduledStartTime ? Date.parse(e.scheduledStartTime) : undefined,
-            'Now',
-          )}
-          badge={e.lifeCycleStatus === 'live' ? t('Live') : (PRIVACY_LABEL[e.privacy] ?? e.privacy)}
-          live={e.lifeCycleStatus === 'live'}
-          thumbnailUrl={e.thumbnailUrl}
-          onPress={() => choose(e)}
-          onDelete={e.lifeCycleStatus === 'live' ? undefined : () => void onDelete(e)}
-          testID={`yt-event-${e.title}`}
-        />
-      ))}
+      {events?.map((e) => {
+        const ended = e.lifeCycleStatus === 'complete' || e.lifeCycleStatus === 'revoked';
+        const live = e.lifeCycleStatus === 'live';
+        return (
+          <EventRow
+            key={e.id}
+            title={e.title}
+            when={formatWhen(
+              ended || live
+                ? eventTime(e)
+                : e.scheduledStartTime
+                  ? Date.parse(e.scheduledStartTime)
+                  : undefined,
+              t('Now'),
+            )}
+            badge={live ? t('Live') : ended ? t('Ended') : t(PRIVACY_LABEL[e.privacy] ?? e.privacy)}
+            live={live}
+            ended={ended}
+            thumbnailUrl={e.thumbnailUrl}
+            onPress={() => (ended ? void reuse(e) : choose(e))}
+            // Deleting an ended event would delete its recording too: not offered here.
+            onDelete={live || ended ? undefined : () => void onDelete(e)}
+            testID={`yt-event-${e.title}`}
+          />
+        );
+      })}
     </EventsPage>
   );
 }

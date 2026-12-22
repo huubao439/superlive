@@ -1,4 +1,4 @@
-import { createYouTubeApi, YouTubeError } from '../api';
+import { createYouTubeApi, sortEvents, YouTubeError } from '../api';
 import {
   createYouTubeEvent,
   defaultBroadcastTitle,
@@ -92,7 +92,7 @@ describe('creating a broadcast', () => {
     });
     expect(yt.calls[2]?.query).toMatchObject({ id: live.broadcastId, streamId: live.streamId });
   });
-  it('lists upcoming and live events and reuses a bound stream', async () => {
+  it('lists events newest first and reuses a bound stream', async () => {
     const yt = fakeYouTube();
     const api = createYouTubeApi(token, yt.fetchImpl);
     const later = await createYouTubeEvent(api, {
@@ -106,14 +106,44 @@ describe('creating a broadcast', () => {
       scheduledStartTime: '2026-12-19T10:00:00.000Z',
     });
     const events = await api.listEvents();
-    expect(events.map((e) => e.title)).toEqual(['Soon', 'Later']);
-    expect(events[0]).toMatchObject({ id: soon.id, privacy: 'unlisted', lifeCycleStatus: 'ready' });
+    expect(events.map((e) => e.title)).toEqual(['Later', 'Soon']);
+    expect(events[1]).toMatchObject({ id: soon.id, privacy: 'unlisted', lifeCycleStatus: 'ready' });
 
     const first = await prepareYouTubeEvent(api, later);
     const again = await prepareYouTubeEvent(api, (await api.getEvent(later.id))!);
     expect(again.streamId).toBe(first.streamId);
     expect(again.streamKey).toBe(first.streamKey);
     expect(yt.calls.filter((c) => c.method === 'POST' && c.path === 'liveStreams')).toHaveLength(1);
+  });
+
+  it('keeps an ended event in the list, newest first, with a live one on top', async () => {
+    const ev = (
+      id: string,
+      life: 'complete' | 'ready' | 'live',
+      times: { publishedAt?: string; actualStartTime?: string },
+    ) => ({
+      id,
+      title: id,
+      description: '',
+      privacy: 'private' as const,
+      lifeCycleStatus: life,
+      ...times,
+    });
+    const sorted = sortEvents([
+      ev('old-ended', 'complete', { actualStartTime: '2026-12-01T10:00:00Z' }),
+      ev('upcoming', 'ready', { publishedAt: '2026-12-10T10:00:00Z' }),
+      ev('just-ended', 'complete', { actualStartTime: '2026-12-21T18:00:00Z' }),
+      ev('live-now', 'live', { actualStartTime: '2026-12-05T10:00:00Z' }),
+    ]);
+    expect(sorted.map((e) => e.id)).toEqual(['live-now', 'just-ended', 'upcoming', 'old-ended']);
+
+    const yt = fakeYouTube();
+    const api = createYouTubeApi(token, yt.fetchImpl);
+    await createYouTubeEvent(api, { title: 'Done', privacy: 'public' });
+    yt.broadcasts.get([...yt.broadcasts.keys()][0]!)!.life = 'complete';
+    const listed = await api.listEvents();
+    expect(listed.map((e) => [e.title, e.lifeCycleStatus])).toEqual([['Done', 'complete']]);
+    expect(yt.calls.some((c) => c.query.broadcastStatus === 'completed')).toBe(true);
   });
 
   it('sends description, made-for-kids and the scheduled time', async () => {

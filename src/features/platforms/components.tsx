@@ -225,6 +225,7 @@ export function EventRow({
   when,
   badge,
   live,
+  ended,
   thumbnailUrl,
   onPress,
   onDelete,
@@ -234,6 +235,8 @@ export function EventRow({
   when: string;
   badge: string;
   live?: boolean;
+  /** Finished event: shown dimmed. */
+  ended?: boolean;
   thumbnailUrl?: string;
   onPress: () => void;
   onDelete?: () => void;
@@ -245,7 +248,11 @@ export function EventRow({
       <Pressable
         onPress={onPress}
         onLongPress={onDelete}
-        style={({ pressed }) => [styles.eventMain, pressed && { opacity: 0.6 }]}
+        style={({ pressed }) => [
+          styles.eventMain,
+          ended && { opacity: 0.55 },
+          pressed && { opacity: 0.4 },
+        ]}
         accessibilityRole="button"
         testID={testID}
       >

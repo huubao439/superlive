@@ -32,6 +32,10 @@ export type YouTubeEvent = {
   lifeCycleStatus: LifeCycleStatus;
   thumbnailUrl?: string;
   boundStreamId?: string;
+  /** When the event was created, went live and ended (ISO times, from YouTube). */
+  publishedAt?: string;
+  actualStartTime?: string;
+  actualEndTime?: string;
 };
 
 type RawBroadcast = {
@@ -40,6 +44,9 @@ type RawBroadcast = {
     title?: string;
     description?: string;
     scheduledStartTime?: string;
+    publishedAt?: string;
+    actualStartTime?: string;
+    actualEndTime?: string;
     thumbnails?: { medium?: { url?: string }; default?: { url?: string } };
   };
   status?: { privacyStatus?: Privacy; lifeCycleStatus?: LifeCycleStatus };
@@ -56,7 +63,23 @@ function toEvent(b: RawBroadcast): YouTubeEvent {
     lifeCycleStatus: b.status?.lifeCycleStatus ?? 'created',
     thumbnailUrl: b.snippet?.thumbnails?.medium?.url ?? b.snippet?.thumbnails?.default?.url,
     boundStreamId: b.contentDetails?.boundStreamId,
+    publishedAt: b.snippet?.publishedAt,
+    actualStartTime: b.snippet?.actualStartTime,
+    actualEndTime: b.snippet?.actualEndTime,
   };
+}
+
+/** Time an event is sorted by: when it went live, else when it was created or is planned. */
+export function eventTime(e: YouTubeEvent): number {
+  const iso = e.actualStartTime ?? e.publishedAt ?? e.scheduledStartTime;
+  const ms = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/** Live first, then everything else newest first (upcoming and ended together). */
+export function sortEvents(events: YouTubeEvent[]): YouTubeEvent[] {
+  const live = (e: YouTubeEvent) => (e.lifeCycleStatus === 'live' ? 1 : 0);
+  return [...events].sort((a, b) => live(b) - live(a) || eventTime(b) - eventTime(a));
 }
 
 type RawStream = {
@@ -223,23 +246,28 @@ export function createYouTubeApi(
       return toEvent(r);
     },
 
-    /** Upcoming and live broadcasts of the signed-in channel, soonest first. */
+    /**
+     * Live, upcoming and the latest ended broadcasts of the signed-in channel: live first, then
+     * newest first, so an event that just ended stays in the list.
+     */
     async listEvents(): Promise<YouTubeEvent[]> {
-      const list = async (broadcastStatus: 'active' | 'upcoming') =>
+      const list = async (broadcastStatus: 'active' | 'upcoming' | 'completed', max: string) =>
         (
           await request<{ items?: RawBroadcast[] }>('GET', 'liveBroadcasts', {
             part: 'snippet,status,contentDetails',
             broadcastStatus,
             broadcastType: 'all',
-            maxResults: '25',
+            maxResults: max,
           })
         ).items ?? [];
-      const [active, upcoming] = await Promise.all([list('active'), list('upcoming')]);
-      const events = [...active, ...upcoming].map(toEvent);
+      const [active, upcoming, completed] = await Promise.all([
+        list('active', '25'),
+        list('upcoming', '25'),
+        list('completed', '15'),
+      ]);
+      const events = [...active, ...upcoming, ...completed].map(toEvent);
       const seen = new Set<string>();
-      return events
-        .filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)))
-        .sort((a, b) => (a.scheduledStartTime ?? '').localeCompare(b.scheduledStartTime ?? ''));
+      return sortEvents(events.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true))));
     },
 
     async getEvent(broadcastId: string): Promise<YouTubeEvent | null> {
