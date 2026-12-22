@@ -3,6 +3,14 @@
  * {name} placeholders must match the English. The coverage test lists missing and unused keys.
  */
 export const vi: Record<string, string> = {
+  Date: 'Ngày',
+  Time: 'Giờ',
+  Set: 'Đặt',
+  Year: 'Năm',
+  Month: 'Tháng',
+  Day: 'Ngày',
+  Hour: 'Giờ',
+  Minute: 'Phút',
   'This event has ended': 'Sự kiện này đã kết thúc',
   'YouTube can’t restart an event that has ended. Create a new event called “{title}” with the same settings?':
     'YouTube không cho phát lại sự kiện đã kết thúc. Tạo sự kiện mới tên “{title}” với cùng cài đặt?',
@@ -115,7 +123,6 @@ export const vi: Record<string, string> = {
   'Create Live': 'Tạo Live',
   'Custom RTMP': 'RTMP tuỳ chỉnh',
   'Custom thumbnail': 'Ảnh thu nhỏ tuỳ chỉnh',
-  'Date (YYYY-MM-DD)': 'Ngày (YYYY-MM-DD)',
   Delete: 'Xoá',
   'Delete {n} items?': 'Xoá {n} mục?',
   'Delete {n} overlays?': 'Xoá {n} overlay?',
@@ -235,7 +242,6 @@ export const vi: Record<string, string> = {
   'Import HTML': 'Nhập HTML',
   'In 1 hour': 'Sau 1 giờ',
   'In 30 min': 'Sau 30 phút',
-  Invalid: 'Không hợp lệ',
   'It never went live; the event is still there to use again.':
     'Sự kiện chưa từng lên sóng; bạn vẫn có thể dùng lại.',
   Landscape: 'Ngang',
@@ -433,7 +439,6 @@ export const vi: Record<string, string> = {
   'Start from a blank page and paste your HTML + CSS':
     'Bắt đầu từ trang trống và dán HTML + CSS của bạn',
   'Start from an empty box': 'Bắt đầu từ khung trống',
-  'Start time': 'Giờ bắt đầu',
   'Starting…': 'Đang bắt đầu…',
   'Starts when you go live': 'Bắt đầu khi bạn lên sóng',
   'status:': 'trạng thái:',
@@ -512,7 +517,6 @@ export const vi: Record<string, string> = {
   'thumbnail upload failed': 'tải ảnh thu nhỏ thất bại',
   Ticker: 'Chữ chạy',
   'Ticker text': 'Nội dung chữ chạy',
-  'Time (HH:MM)': 'Giờ (HH:MM)',
   Title: 'Tiêu đề',
   'Title strip for the bottom of the frame': 'Dải tiêu đề ở cuối khung hình',
   'To start live stream on YouTube, you must verify your account.':

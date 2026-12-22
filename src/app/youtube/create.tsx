@@ -4,7 +4,8 @@ import { StyleSheet, View } from 'react-native';
 
 import { safePickImage } from '../../components/ImageRow';
 import { ErrorNote, Page, RedButton, ScreenHeader } from '../../components/kit';
-import { ChipsRow, ScheduleFields, SwitchGroup } from '../../features/platforms/components';
+import { ChipsRow, SwitchGroup } from '../../features/platforms/components';
+import { ScheduleFields } from '../../features/platforms/ScheduleFields';
 import { EventTextFields, ThumbPicker } from '../../features/platforms/EventFields';
 import { useMatchStore } from '../../store/matchStore';
 import { useYouTubeStore } from '../../store/youtubeStore';

@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -15,7 +14,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChoiceCard, Fab, Page, RedSwitch, ScreenHeader, kitStyles } from '../../components/kit';
-import { Button, Field } from '../../components/ui';
 import type { Platform } from '../../stream/destinations';
 import { colors, radius, spacing } from '../../theme';
 import { t, useT } from '../../i18n';
@@ -306,116 +304,6 @@ export function formatLong(epochMs: number): string {
   const date = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   return `${date} at ${time}`;
-}
-
-const toDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const toTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-
-/** Parses local "YYYY-MM-DD" + "HH:MM"; null if invalid. */
-export function parseLocalDateTime(date: string, time: string): number | null {
-  const dm = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(date.trim());
-  const tm = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
-  if (!dm || !tm) return null;
-  const d = new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), Number(tm[1]), Number(tm[2]));
-  return Number.isNaN(d.getTime()) || Number(tm[1]) > 23 ? null : d.getTime();
-}
-
-/**
- * "Schedule" switch row with a "Start time" row underneath; tapping the time opens date and
- * time fields with quick picks.
- */
-export function ScheduleFields({
-  value,
-  onChange,
-  error,
-}: {
-  /** Epoch ms, or null for "start now". */
-  value: number | null;
-  onChange: (v: number | null) => void;
-  error?: string;
-}) {
-  const t = useT();
-  const [date, setDate] = useState(() => toDate(new Date(value ?? Date.now() + 60 * 60_000)));
-  const [time, setTime] = useState(() => toTime(new Date(value ?? Date.now() + 60 * 60_000)));
-  const [editing, setEditing] = useState(false);
-  const apply = (d: string, tm: string) => {
-    setDate(d);
-    setTime(tm);
-    onChange(parseLocalDateTime(d, tm) ?? -1);
-  };
-  const quick = (ms: number) => {
-    const d = new Date(ms);
-    apply(toDate(d), toTime(d));
-  };
-  const parsed = parseLocalDateTime(date, time);
-  return (
-    <View style={styles.group}>
-      <View style={styles.groupRow}>
-        <Text style={styles.groupLabel}>{t('Schedule')}</Text>
-        <RedSwitch
-          value={value !== null}
-          onChange={(on) => {
-            onChange(on ? (parseLocalDateTime(date, time) ?? -1) : null);
-            setEditing(on);
-          }}
-          testID="event-schedule"
-          label={t('Schedule')}
-        />
-      </View>
-      {value !== null ? (
-        <>
-          <Pressable
-            style={[styles.groupRow, styles.divider]}
-            onPress={() => setEditing(!editing)}
-            accessibilityRole="button"
-          >
-            <Text style={styles.groupLabel}>{t('Start time')}</Text>
-            <Text style={styles.groupValue}>{parsed ? formatShort(parsed) : t('Invalid')}</Text>
-          </Pressable>
-          {editing ? (
-            <View style={styles.schedule}>
-              <View style={styles.row}>
-                <View style={{ flex: 1 }}>
-                  <Field
-                    label={t('Date (YYYY-MM-DD)')}
-                    value={date}
-                    onChangeText={(d) => apply(d, time)}
-                    testID="event-date"
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Field
-                    label={t('Time (HH:MM)')}
-                    value={time}
-                    onChangeText={(v) => apply(date, v)}
-                    testID="event-time"
-                  />
-                </View>
-              </View>
-              <View style={styles.row}>
-                <Button
-                  label={t('In 30 min')}
-                  size="sm"
-                  onPress={() => quick(Date.now() + 30 * 60_000)}
-                />
-                <Button
-                  label={t('In 1 hour')}
-                  size="sm"
-                  onPress={() => quick(Date.now() + 60 * 60_000)}
-                />
-                <Button
-                  label={t('Tomorrow')}
-                  size="sm"
-                  onPress={() => quick(Date.now() + 24 * 60 * 60_000)}
-                />
-              </View>
-            </View>
-          ) : null}
-          {error ? <Text style={[styles.error, { margin: spacing.md }]}>{error}</Text> : null}
-        </>
-      ) : null}
-    </View>
-  );
 }
 
 /** Outlined group with a switch row; its content shows when on (e.g. Custom thumbnail). */
