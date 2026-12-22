@@ -39,21 +39,21 @@ describe('match clock', () => {
     expect(elapsedMs(adjustClock(c, -5 * MIN, 30_000), 30_000)).toBe(0);
   });
 
-  it('formats the first and second half TV-style with stoppage time', () => {
-    expect(formatClock('1H', 0, 45)).toEqual({ main: '00:00', extra: null });
-    expect(formatClock('1H', 23 * MIN + 41_000, 45)).toEqual({ main: '23:41', extra: null });
-    expect(formatClock('1H', 45 * MIN, 45)).toEqual({ main: '45:00', extra: null });
-    expect(formatClock('1H', 47 * MIN + 13_000, 45)).toEqual({ main: '45:00', extra: '+2:13' });
-    expect(formatClock('2H', 0, 45)).toEqual({ main: '45:00', extra: null });
-    expect(formatClock('2H', 30 * MIN, 45)).toEqual({ main: '75:00', extra: null });
-    expect(formatClock('2H', 46 * MIN + 5_000, 45)).toEqual({ main: '90:00', extra: '+1:05' });
-    expect(formatClock('HT', 46 * MIN, 45)).toEqual({ main: 'HT', extra: null });
-    expect(formatClock('FT', 0, 45)).toEqual({ main: 'FT', extra: null });
+  it('formats the first and second half and keeps counting past its end', () => {
+    expect(formatClock('1H', 0, 45)).toEqual({ main: '00:00' });
+    expect(formatClock('1H', 23 * MIN + 41_000, 45)).toEqual({ main: '23:41' });
+    expect(formatClock('1H', 45 * MIN, 45)).toEqual({ main: '45:00' });
+    expect(formatClock('1H', 47 * MIN + 13_000, 45)).toEqual({ main: '47:13' });
+    expect(formatClock('2H', 0, 45)).toEqual({ main: '45:00' });
+    expect(formatClock('2H', 30 * MIN, 45)).toEqual({ main: '75:00' });
+    expect(formatClock('2H', 46 * MIN + 5_000, 45)).toEqual({ main: '91:05' });
+    expect(formatClock('HT', 46 * MIN, 45)).toEqual({ main: 'HT' });
+    expect(formatClock('FT', 0, 45)).toEqual({ main: 'FT' });
   });
 
   it('supports short halves (company league)', () => {
-    expect(formatClock('2H', 10 * MIN, 25)).toEqual({ main: '35:00', extra: null });
-    expect(formatClock('2H', 26 * MIN, 25)).toEqual({ main: '50:00', extra: '+1:00' });
+    expect(formatClock('2H', 10 * MIN, 25)).toEqual({ main: '35:00' });
+    expect(formatClock('2H', 26 * MIN, 25)).toEqual({ main: '51:00' });
   });
 
   it('walks the periods and stops at FT', () => {

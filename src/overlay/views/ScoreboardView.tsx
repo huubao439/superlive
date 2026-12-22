@@ -44,7 +44,7 @@ function Classic({
 }: ScoreboardProps) {
   const c = config.colors;
   const inPlay = period === '1H' || period === '2H';
-  const extra = clock.extra ?? (inPlay && addedMin > 0 ? `+${addedMin}` : null);
+  const extra = inPlay && addedMin > 0 ? `+${addedMin}` : null;
   return (
     <View style={{ width: CLASSIC_W, height: CLASSIC_H }}>
       <View style={cl.row}>
@@ -227,8 +227,7 @@ function ClockCell({
   return (
     <View style={s.clockCell}>
       <Text style={s.clockText}>{clock.main}</Text>
-      {clock.extra ? <Text style={s.extraText}>{clock.extra}</Text> : null}
-      {!clock.extra && inPlay && addedMin > 0 ? <Text style={s.addedText}>+{addedMin}</Text> : null}
+      {inPlay && addedMin > 0 ? <Text style={s.addedText}>+{addedMin}</Text> : null}
       {inPlay ? <Text style={s.periodText}>{period}</Text> : null}
     </View>
   );
@@ -290,10 +289,7 @@ function Centered({
       </View>
       <View style={s.centeredClock}>
         <Text style={s.centeredClockText}>{clock.main}</Text>
-        {clock.extra ? <Text style={s.extraText}>{clock.extra}</Text> : null}
-        {!clock.extra && inPlay && addedMin > 0 ? (
-          <Text style={s.addedText}>+{addedMin}</Text>
-        ) : null}
+        {inPlay && addedMin > 0 ? <Text style={s.addedText}>+{addedMin}</Text> : null}
         {inPlay ? <Text style={s.periodText}>{period}</Text> : null}
       </View>
     </View>
@@ -343,7 +339,6 @@ const s = StyleSheet.create({
     backgroundColor: '#16213A',
   },
   clockText: { color: '#fff', fontSize: 32, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  extraText: { color: '#FFD166', fontSize: 20, fontWeight: '800' },
   addedText: { color: '#FFD166', fontSize: 20, fontWeight: '800' },
   periodText: { color: '#93A1BC', fontSize: 16, fontWeight: '700' },
 

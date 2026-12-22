@@ -77,20 +77,18 @@ export function formatMmSs(ms: number): string {
 }
 
 export type ClockDisplay = {
-  /** Main clock text, e.g. "23:41", "45:00", "HT". */
+  /** Clock text, e.g. "23:41", "47:13", "HT". */
   main: string;
-  /** Stoppage time beyond the half, e.g. "+2:13"; null within regulation. */
-  extra: string | null;
 };
 
 /** A clock reading for design previews (pickers, thumbnails). */
-export const CLOCK_PREVIEW: ClockDisplay = { main: '25:04', extra: null };
+export const CLOCK_PREVIEW: ClockDisplay = { main: '25:04' };
 
 /**
- * TV-style clock. The first half counts 00:00→45:00 and the second 45:00→90:00 (for 45-minute
- * halves). Past the end of a half the main clock freezes at the half's end and stoppage time
- * counts separately: "45:00 +2:13". `setAtMs` (the clock was set by hand, e.g. to 25:00) replaces
- * the half's starting time; `elapsed` then counts from that moment.
+ * The match clock. The first half counts from 00:00 and the second from the half length (45:00 for
+ * 45-minute halves). It never stops by itself: past the end of a half it keeps counting (47:13)
+ * until the operator pauses it or picks HT / FT. `setAtMs` (the clock was set by hand, e.g. to
+ * 25:00) replaces the half's starting time; `elapsed` then counts from that moment.
  */
 export function formatClock(
   period: Period,
@@ -98,17 +96,9 @@ export function formatClock(
   halfLengthMin: number,
   setAtMs: number | null = null,
 ): ClockDisplay {
-  if (period === 'HT' || period === 'FT') return { main: period, extra: null };
-  const halfMs = halfLengthMin * 60_000;
-  const baseMs = setAtMs ?? (period === '2H' ? halfMs : 0);
-  const endMs = period === '2H' ? 2 * halfMs : halfMs;
-  const total = baseMs + elapsed;
-  if (total <= endMs || baseMs > endMs) return { main: formatMmSs(total), extra: null };
-  const over = Math.floor((total - endMs) / 1000);
-  return {
-    main: formatMmSs(endMs),
-    extra: `+${Math.floor(over / 60)}:${pad2(over % 60)}`,
-  };
+  if (period === 'HT' || period === 'FT') return { main: period };
+  const baseMs = setAtMs ?? (period === '2H' ? halfLengthMin * 60_000 : 0);
+  return { main: formatMmSs(baseMs + elapsed) };
 }
 
 /** "25:00", "25", "105:30" → ms; null when it is not a time (seconds must be 0–59). */

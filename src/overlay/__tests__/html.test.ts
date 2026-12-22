@@ -17,7 +17,7 @@ const vars = matchVars({
   homeScore: 2,
   awayScore: 1,
   period: '2H',
-  clock: { main: '67:12', extra: null },
+  clock: { main: '67:12' },
   addedMin: 3,
 });
 

@@ -86,7 +86,7 @@ export function diffLayers(prev: OverlayLayer[], next: OverlayLayer[]): LayerDif
   return images.length || boards.length ? { kind: 'fast', images, boards } : { kind: 'none' };
 }
 
-const SCORE_VARIABLES = new Set(['homeScore', 'awayScore', 'clock', 'extraTime', 'period']);
+const SCORE_VARIABLES = new Set(['homeScore', 'awayScore', 'clock', 'period']);
 
 /**
  * Whether the stream shows a score or clock right now: an on-air overlay holds a shown scoreboard,

@@ -62,10 +62,10 @@ export function OverlayCaptureHost() {
     setup.halfLengthMin,
     clockSetAtMs,
   );
-  const { main, extra } = display;
+  const { main } = display;
 
   const live = useMemo<Live>(() => {
-    const clock = { main, extra };
+    const clock = { main };
     return {
       setup,
       homeScore,
@@ -75,7 +75,7 @@ export function OverlayCaptureHost() {
       clock,
       vars: matchVars({ setup, homeScore, awayScore, period, clock, addedMin }),
     };
-  }, [setup, homeScore, awayScore, period, addedMin, main, extra]);
+  }, [setup, homeScore, awayScore, period, addedMin, main]);
 
   return (
     <>

@@ -20,15 +20,12 @@ describe('setting the clock by hand', () => {
     expect(formatClock('1H', 0, 45, 12 * 60_000 + 34_000).main).toBe('12:34');
   });
 
-  it('still stops at the end of the half and counts stoppage time', () => {
+  it('does not stop at the end of the half', () => {
     // 25-minute halves: the 2nd half ends at 50:00.
-    expect(formatClock('2H', 26 * 60_000, 25, 25 * 60_000)).toEqual({
-      main: '50:00',
-      extra: '+1:00',
-    });
+    expect(formatClock('2H', 26 * 60_000, 25, 25 * 60_000)).toEqual({ main: '51:00' });
     // Without a set time nothing changes.
     expect(formatClock('2H', 0, 25).main).toBe('25:00');
-    expect(formatClock('1H', 46 * 60_000, 45)).toEqual({ main: '45:00', extra: '+1:00' });
+    expect(formatClock('1H', 46 * 60_000, 45)).toEqual({ main: '46:00' });
   });
 
   it('the store keeps the clock running or paused, and a new half drops the set time', () => {

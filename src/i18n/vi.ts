@@ -462,7 +462,6 @@ export const vi: Record<string, string> = {
   'Starting…': 'Đang bắt đầu…',
   'Starts when you go live': 'Bắt đầu khi bạn lên sóng',
   'status:': 'trạng thái:',
-  'Stoppage time on the clock, e.g. +2:13': 'Thời gian bù giờ trên đồng hồ, vd. +2:13',
   STOPPED: 'ĐÃ DỪNG',
   'Stored only in secure storage on this device.': 'Chỉ lưu trong bộ nhớ bảo mật trên máy này.',
   'Stream key': 'Stream key',

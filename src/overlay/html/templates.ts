@@ -85,7 +85,7 @@ export const HTML_TEMPLATES: HtmlTemplate[] = [
     <div class="name" style="border-bottom:8px solid {{homeColor}}">{{homeName}}</div>
     <div class="score">{{homeScore}}<span>:</span>{{awayScore}}</div>
     <div class="name" style="border-bottom:8px solid {{awayColor}}">{{awayName}}</div>
-    <div class="clock">{{clock}}<small>{{extraTime}}</small></div>
+    <div class="clock">{{clock}}<small>{{addedTime}}</small></div>
   </div>
 </div>`,
   },

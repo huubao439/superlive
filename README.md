@@ -320,7 +320,8 @@ The live screen's Match panel shows the clock as the board shows it and has a `m
 **Set clock** (e.g. 25:00 when the second half of a 25-minute-a-half game kicks off), plus ±10 s,
 ±1 min, Reset and the half length. Setting stores `matchStore.clockSetAtMs` and restarts the
 counted time from there, keeping the clock running or paused; `formatClock(..., setAtMs)` shows
-that time and still stops at the end of the half with stoppage time after it. Changing period or
+that time and counts on. The clock never stops by itself at the end of a half (45:00 → 45:01 …):
+pause it or pick HT / FT. Changing period or
 resetting drops the set time. With the right half length, 2H starts at the half length anyway.
 
 ## 15. Language, intro and resuming a live

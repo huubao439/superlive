@@ -835,7 +835,6 @@ function ClockSetter() {
     <View style={styles.clockSet}>
       <Text style={styles.clockNow} testID="live-clock-now">
         {shown.main}
-        {shown.extra ? <Text style={styles.clockExtra}> {shown.extra}</Text> : null}
       </Text>
       <View style={styles.clockSetRow}>
         <TextInput
@@ -1085,7 +1084,6 @@ const styles = StyleSheet.create({
   panelTitle: { color: '#fff', fontSize: 20, fontWeight: '900' },
   clockSet: { gap: 6 },
   clockNow: { color: '#fff', fontSize: 26, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  clockExtra: { color: colors.warn, fontSize: 18 },
   clockSetRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   clockInput: {
     minWidth: 0,

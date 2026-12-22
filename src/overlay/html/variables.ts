@@ -15,7 +15,6 @@ export const VARIABLES = [
   { name: 'homeLogo', hint: mark('Logo image URL (for <img src>)') },
   { name: 'awayLogo', hint: mark('Logo image URL') },
   { name: 'clock', hint: mark('Match clock, e.g. 23:41 or HT') },
-  { name: 'extraTime', hint: mark('Stoppage time on the clock, e.g. +2:13') },
   { name: 'addedTime', hint: mark('Announced added minutes, e.g. +3') },
   { name: 'period', hint: mark('1H, HT, 2H or FT') },
   { name: 'periodLabel', hint: mark('1st half, Half time, …') },
@@ -23,7 +22,8 @@ export const VARIABLES = [
 ] as const;
 
 export type VariableName = (typeof VARIABLES)[number]['name'];
-export type MatchVars = Record<VariableName, string>;
+/** `extraTime` (stoppage time beside a stopped clock) is gone: empty, so older HTML still works. */
+export type MatchVars = Record<VariableName | 'extraTime', string>;
 
 const PERIOD_LABELS: Record<Period, string> = {
   '1H': '1st half',
@@ -41,6 +41,7 @@ export function matchVars(input: {
   addedMin: number;
 }): MatchVars {
   const { setup } = input;
+  const addedTime = input.addedMin > 0 ? `+${input.addedMin}` : '';
   return {
     homeName: setup.home.name,
     awayName: setup.away.name,
@@ -53,8 +54,8 @@ export function matchVars(input: {
     homeLogo: setup.home.logoUri ?? '',
     awayLogo: setup.away.logoUri ?? '',
     clock: input.clock.main,
-    extraTime: input.clock.extra ?? '',
-    addedTime: input.addedMin > 0 ? `+${input.addedMin}` : '',
+    addedTime,
+    extraTime: '',
     period: input.period,
     periodLabel: PERIOD_LABELS[input.period],
     tournament: setup.tournament,
