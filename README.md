@@ -240,7 +240,7 @@ With a Google account signed in, Go Live creates a new YouTube broadcast each ti
 
 ## 10. Facebook sign-in and matches (Meta app)
 
-Sign in, pick your profile or a Page, then **Create Live** (go live now) or, on a Page, **Schedule match** (a Facebook live video event). A stream key from Live Producer keeps working without this.
+Sign in, pick your profile or a Page, then **Create Live** (go live now). A stream key from Live Producer keeps working without this.
 
 **Setup (done for the SuperLive Meta app):** use cases "Live Video API" and "Manage everything on your Page"; Facebook Login for Business with a configuration (user access token; `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `publish_video`); iOS platform with bundle ID `com.superlive.app`. The App Secret is never used: don't paste it anywhere.
 
@@ -250,8 +250,7 @@ Sign in, pick your profile or a Page, then **Create Live** (go live now) or, on 
 
 **Matches:**
 
-- **Facebook currently refuses to let apps create scheduled lives** ("Scheduled Live has been deprecated", seen on a real Page on 2026-12-22, although Meta's guide still describes it). Create the event by hand in Live Producer. The points below apply only if Facebook accepts it.
-- Kick-off is Vietnam time, 10 minutes to 7 days ahead (Facebook's limit for apps). For later matches create the event in Live Producer: it shows in the list too.
+- **Create the event by hand in Live Producer** (video source: stream key). Facebook refuses to let apps create scheduled lives ("Scheduled Live has been deprecated", seen on a real Page on 2026-12-22), so the app has no button for it. If the event shows in the app's list, tap it to go live; otherwise paste its server address and stream key into RTMP.
 - The match page has the link and a ready Zalo message to copy or share, plus Edit and Cancel.
 - GO LIVE on a match asks **Start now** (public at once) or **Wait for kick-off** (private preview; Facebook puts it on air at the start time if video is arriving). Tap the status label at the top of the live screen for the link and **Start now**. Stopping a preview keeps the match scheduled.
 - Facebook doesn't return the start time except in a deprecated field the app doesn't use: matches made or edited in the app show the time saved on the phone, others say "Time on Facebook".

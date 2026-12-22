@@ -23,7 +23,6 @@ import {
 } from '../../features/platforms/components';
 import { confirm } from '../../lib/confirm';
 import { formatVn } from '../../lib/vnTime';
-import { Button } from '../../components/ui';
 import { useFacebookStore } from '../../store/facebookStore';
 import { useLiveTargetStore } from '../../store/liveTargetStore';
 import { colors, radius, spacing } from '../../theme';
@@ -210,13 +209,6 @@ export default function FacebookScreen() {
               );
             })}
           </View>
-          {target?.kind === 'page' ? (
-            <Button
-              label={t('Schedule match')}
-              onPress={() => router.push('/facebook/schedule')}
-              testID="fb-schedule"
-            />
-          ) : null}
         </View>
       }
     >
